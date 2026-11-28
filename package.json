@@ -1,0 +1,21 @@
+{
+  "name": "nightmare",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nightmare - a small spooky-cute top-down adventure with a knight and a tiny red dragon.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,31 @@
+import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH } from './config';
+import { BootScene } from './scenes/BootScene';
+import { GameScene } from './scenes/GameScene';
+import { TitleScene } from './scenes/TitleScene';
+import { UIScene } from './scenes/UIScene';
+import { VictoryScene } from './scenes/VictoryScene';
+
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  backgroundColor: '#07061a',
+  width: GAME_WIDTH,
+  height: GAME_HEIGHT,
+  scale: {
+    // The game is drawn at 1600x900 and shrunk or stretched to fit the window.
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+  dom: { createContainer: true },
+  physics: {
+    default: 'arcade',
+    arcade: { gravity: { x: 0, y: 0 }, debug: false },
+  },
+  scene: [BootScene, TitleScene, GameScene, UIScene, VictoryScene],
+});
+
+// Handy while developing: poke at the running game from the browser console.
+if (import.meta.env.DEV) {
+  (window as unknown as { __nightmare?: Phaser.Game }).__nightmare = game;
+}
