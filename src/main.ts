@@ -13,10 +13,14 @@ const game = new Phaser.Game({
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   scale: {
-    // The game is drawn at 1600x900 and shrunk or stretched to fit the window.
-    mode: Phaser.Scale.FIT,
+    // Screens are designed at 1600x900 and scaled to fit the window. A window of a different
+    // shape (like a phone on its side) shows extra space around that area instead of black bars;
+    // src/ui/view.ts keeps each screen centred. index.html caps how wide or tall it can get.
+    mode: Phaser.Scale.EXPAND,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
+  // Up to three fingers at once: walk, swing and dodge.
+  input: { activePointers: 3 },
   dom: { createContainer: true },
   physics: {
     default: 'arcade',

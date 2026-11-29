@@ -6,7 +6,9 @@ import { mushroomKeys, treeKeys } from '../art/environment';
 import { fitArt } from '../art/overrides';
 import { ARMOR_COLORS, HAIR_COLORS, HELMET_STYLES, cssToNumber } from '../art/palette';
 import { sfx } from '../audio/sfx';
+import { canFullscreen, isFullscreen, isTouchMode, toggleFullscreen } from '../input/touch';
 import { DEFAULT_LOOK, DEFAULT_NAME, MAX_NAME_LENGTH, createState, sanitizeName, type HelmetStyle, type KnightLook } from '../state/gameState';
+import { centerDesignArea } from '../ui/view';
 import { Button, keyCap, panel, textStyle } from '../ui/widgets';
 
 const PREFS_KEY = 'nightmare.prefs';
@@ -73,13 +75,25 @@ export class TitleScene extends Phaser.Scene {
     this.buildKnightPanel();
     this.buildHowToPanel();
 
+    const touch = isTouchMode();
     new Button(this, CX, 836, 480, 80, 'Start the Adventure!', () => this.startGame(), { color: COLORS.pink, fontSize: 34 });
-    this.add.text(CX + 262, 836, 'or press Enter', textStyle(20, '#b7b0e6')).setOrigin(0, 0.5);
+    if (!touch) this.add.text(CX + 262, 836, 'or press Enter', textStyle(20, '#b7b0e6')).setOrigin(0, 0.5);
 
-    const sound = new Button(this, GAME_WIDTH - 110, 44, 180, 46, sfx.muted ? 'Sound: Off' : 'Sound: On', () => {
+    // Top-right corner of the screen: sound, and on phones a fullscreen switch to hide the address bar.
+    const sound = new Button(this, -110, 44, 180, 46, sfx.muted ? 'Sound: Off' : 'Sound: On', () => {
       sfx.toggleMuted();
       sound.setText(sfx.muted ? 'Sound: Off' : 'Sound: On');
     }, { fontSize: 20 });
+    const corner = this.add.container(0, 0, [sound.container]);
+    if (touch && canFullscreen()) {
+      const label = () => (isFullscreen() ? 'Exit Full Screen' : 'Full Screen');
+      const full = new Button(this, -320, 44, 220, 46, label(), () => {
+        void toggleFullscreen().then(() => full.setText(label()));
+      }, { fontSize: 20, color: COLORS.purple });
+      corner.add(full.container);
+    }
+    if (touch) corner.setScale(1.3);
+    centerDesignArea(this, (view) => corner.setPosition(view.right, view.top));
 
     const enter = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER, false);
     enter.on('down', () => this.startGame());
@@ -90,9 +104,10 @@ export class TitleScene extends Phaser.Scene {
 
   private drawBackdrop(): void {
     const g = this.add.graphics();
-    g.fillStyle(0x0a0822, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    g.fillStyle(0x1c1650, 1).fillEllipse(CX, GAME_HEIGHT + 60, GAME_WIDTH * 1.5, 620);
-    g.fillStyle(0x2b2462, 1).fillEllipse(CX, GAME_HEIGHT + 150, GAME_WIDTH * 1.3, 560);
+    // Oversized, so screens wider or taller than 1600x900 are covered too.
+    g.fillStyle(0x0a0822, 1).fillRect(-GAME_WIDTH, -GAME_HEIGHT, GAME_WIDTH * 3, GAME_HEIGHT * 3);
+    g.fillStyle(0x1c1650, 1).fillEllipse(CX, GAME_HEIGHT + 60, GAME_WIDTH * 2, 620);
+    g.fillStyle(0x2b2462, 1).fillEllipse(CX, GAME_HEIGHT + 150, GAME_WIDTH * 1.8, 560);
 
     for (const [x, y, tint, scale] of [
       [260, 150, COLORS.pink, 6],
@@ -103,7 +118,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     const trees = treeKeys(this);
-    const spots = [-10, 70, 150, 1450, 1530, 1610, 36, 1572];
+    const spots = [-10, 70, 150, 1450, 1530, 1610, 36, 1572, -170, -90, 1690, 1770];
     spots.forEach((x, i) => {
       const img = this.add.image(x, 560 + (i % 3) * 110, trees[i % trees.length]).setOrigin(0.5, 0.955);
       img.setScale(fitArt(img, 140) * (1.6 + (i % 3) * 0.5));
@@ -222,13 +237,21 @@ export class TitleScene extends Phaser.Scene {
     panel(this, px, 510, 660, 520, COLORS.turquoise, 0.9);
     this.add.text(900, 276, 'How to Play', textStyle(34, '#35e0d0', { fontStyle: 'bold' }));
 
-    const rows: [string[], string][] = [
-      [['W', 'A', 'S', 'D'], 'or arrow keys: walk'],
-      [['Space'], 'or mouse click: swing your sword'],
-      [['Shift'], 'dodge roll (nothing can hurt you!)'],
-      [['E'], 'use the forge, open chests'],
-      [['Esc'], 'pause'],
-    ];
+    const rows: [string[], string][] = isTouchMode()
+      ? [
+          [['Left thumb'], 'drag to walk'],
+          [['Swing'], 'swing your sword'],
+          [['Dodge'], 'dodge roll (nothing can hurt you!)'],
+          [['Use'], 'use the forge, open chests'],
+          [['Pause'], 'top-right corner'],
+        ]
+      : [
+          [['W', 'A', 'S', 'D'], 'or arrow keys: walk'],
+          [['Space'], 'or mouse click: swing your sword'],
+          [['Shift'], 'dodge roll (nothing can hurt you!)'],
+          [['E'], 'use the forge, open chests'],
+          [['Esc'], 'pause'],
+        ];
     rows.forEach(([keys, what], i) => {
       const y = 350 + i * 50;
       let x = 912;

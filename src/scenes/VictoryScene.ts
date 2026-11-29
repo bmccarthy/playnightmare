@@ -6,6 +6,7 @@ import { linear, makeTexture } from '../art/draw';
 import { fitArt } from '../art/overrides';
 import { sfx } from '../audio/sfx';
 import { currentWeapon, type GameState } from '../state/gameState';
+import { centerDesignArea } from '../ui/view';
 import { Button, textStyle } from '../ui/widgets';
 
 const CX = GAME_WIDTH / 2;
@@ -28,7 +29,7 @@ export class VictoryScene extends Phaser.Scene {
       ]);
       ctx.fillRect(0, 0, 16, 450);
     });
-    this.add.image(0, 0, 'dawn').setOrigin(0, 0).setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+    const sky = this.add.image(0, 0, 'dawn').setOrigin(0, 0);
 
     const sun = this.add.image(CX, 640, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff3a0).setScale(11).setAlpha(0.75);
     this.tweens.add({ targets: sun, scale: 12, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -37,6 +38,8 @@ export class VictoryScene extends Phaser.Scene {
     hills.fillStyle(0x4a2f8a, 1).fillEllipse(360, 900, 1300, 520);
     hills.fillStyle(0x3a2470, 1).fillEllipse(1300, 930, 1400, 560);
     hills.fillStyle(0x2b1a5c, 1).fillEllipse(CX, 1010, 2200, 520);
+    // Screens taller than 900 see below the hills, so fill that in.
+    hills.fillRect(-GAME_WIDTH, 1000, GAME_WIDTH * 3, GAME_HEIGHT);
 
     for (let i = 0; i < 26; i++) {
       const star = this.add
@@ -94,6 +97,8 @@ export class VictoryScene extends Phaser.Scene {
 
     new Button(this, CX, 832, 380, 72, 'Play Again', () => this.scene.start('Title'), { color: COLORS.pink, fontSize: 32 });
 
+    // The sky stretches to whatever shape the screen is.
+    centerDesignArea(this, (view) => sky.setPosition(view.left, view.top).setDisplaySize(view.width, view.height));
     this.cameras.main.fadeIn(900, 255, 243, 190);
     sfx.play('victory');
   }

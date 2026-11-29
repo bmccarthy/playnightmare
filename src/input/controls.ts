@@ -5,9 +5,12 @@
  *   Swing     Space (aims where the knight last walked) or left click (aims at the mouse)
  *   Dodge     Shift
  *   Interact  E
+ *
+ * On a touch screen the on-screen joystick and buttons do the same jobs (see src/input/touch.ts).
  */
 import Phaser from 'phaser';
 import { KeyLatch } from './keyLatch';
+import { touchInput } from './touch';
 
 export type AttackSource = 'mouse' | 'keyboard';
 
@@ -45,7 +48,8 @@ export class Controls {
     this.interactKey = new KeyLatch(kb.addKey(K.E, false));
 
     const onPointerDown = (pointer: Phaser.Input.Pointer) => {
-      if (pointer.button === 0) this.clickQueued = true;
+      // Touches are handled by the on-screen buttons, so a tap on the joystick does not swing.
+      if (pointer.button === 0 && !pointer.wasTouch) this.clickQueued = true;
     };
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.code in MOVE_KEYS) this.held.add(ev.code);
@@ -83,11 +87,13 @@ export class Controls {
     this.attackKey.clear();
     this.dodgeKey.clear();
     this.interactKey.clear();
+    touchInput.clearPresses();
   }
 
   /** Forget everything, including held walk keys. */
   releaseAll(): void {
     this.held.clear();
+    touchInput.release();
     this.clearPresses();
   }
 
@@ -105,6 +111,7 @@ export class Controls {
       x += dir[0];
       y += dir[1];
     }
+    if (x === 0 && y === 0) return { x: touchInput.x, y: touchInput.y };
     x = Math.sign(x);
     y = Math.sign(y);
     if (x !== 0 && y !== 0) {
@@ -118,16 +125,22 @@ export class Controls {
   takeAttack(): AttackSource | null {
     const click = this.clickQueued;
     this.clickQueued = false;
-    if (this.attackKey.take()) return 'keyboard';
+    const tapped = touchInput.attack;
+    touchInput.attack = false;
+    if (this.attackKey.take() || tapped) return 'keyboard';
     return click ? 'mouse' : null;
   }
 
   dodgePressed(): boolean {
-    return this.dodgeKey.take();
+    const tapped = touchInput.dodge;
+    touchInput.dodge = false;
+    return this.dodgeKey.take() || tapped;
   }
 
   interactPressed(): boolean {
-    return this.interactKey.take();
+    const tapped = touchInput.interact;
+    touchInput.interact = false;
+    return this.interactKey.take() || tapped;
   }
 
   /** Where the mouse is pointing in the game world. */

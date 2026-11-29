@@ -3,7 +3,7 @@
  * Menus, dialogue and the HUD live in UIScene, which pauses this scene while they are open.
  */
 import Phaser from 'phaser';
-import { CAMP, CELL, DIFFICULTY, FONT, GAME_HEIGHT, WEAPONS, type DifficultySettings, type WeaponSettings } from '../config';
+import { CAMP, CELL, DIFFICULTY, FONT, WEAPONS, type DifficultySettings, type WeaponSettings } from '../config';
 import { BARKS, DIALOGUE, fill } from '../content/dialogue';
 import { sfx } from '../audio/sfx';
 import { Cerberus } from '../entities/cerberus';
@@ -13,6 +13,7 @@ import { Knight } from '../entities/knight';
 import { Pickups, type Chest } from '../entities/pickups';
 import { Projectiles } from '../entities/projectiles';
 import { Controls } from '../input/controls';
+import { isTouchMode } from '../input/touch';
 import { canCraft, craft, heal, objectiveId, recoverForRetry, type GameState } from '../state/gameState';
 import { ARENA, PLACEMENTS, WORLD_HEIGHT, WORLD_WIDTH, buildLayout, buildSolidGrid, idx, px, type Layout, type Pt } from '../world/layout';
 import { TOP_MARGIN, buildWorld, type World } from '../world/worldBuilder';
@@ -171,7 +172,8 @@ export class GameScene extends Phaser.Scene {
 
   private afterPhysics(): void {
     // In the boss clearing the camera holds still on the whole arena; elsewhere it follows the knight.
-    if (this.knightNearArena()) this.camTarget.set(ARENA.x * CELL, GAME_HEIGHT / 2 - TOP_MARGIN);
+    // (The screen may be taller than 900 on some shapes, so use its real height.)
+    if (this.knightNearArena()) this.camTarget.set(ARENA.x * CELL, this.scale.height / 2 - TOP_MARGIN);
     else this.camTarget.set(this.knight.x, this.knight.y);
     this.knight.syncVisuals();
     for (const e of this.enemies) e.syncVisuals();
@@ -219,6 +221,11 @@ export class GameScene extends Phaser.Scene {
   /** True when it is fine to open the pause menu. */
   get canPause(): boolean {
     return !this.ending && !this.knight.dead;
+  }
+
+  /** Is the knight next to something they can use (lights up the touch Use button)? */
+  get canInteract(): boolean {
+    return this.prompt.visible;
   }
 
   // ------------------------------------------------------------------ combat
@@ -558,7 +565,7 @@ export class GameScene extends Phaser.Scene {
       this.prompt.setVisible(false);
       return;
     }
-    const text = `E   ${found.label}`;
+    const text = isTouchMode() ? found.label : `E   ${found.label}`;
     if (this.promptLabel.text !== text) {
       this.promptLabel.setText(text);
       const w = this.promptLabel.width + 28;

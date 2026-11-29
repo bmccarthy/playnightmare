@@ -12,7 +12,10 @@ import { dragonKeys, swordKey } from '../art/characters';
 import { shardKey } from '../art/effects';
 import { sfx } from '../audio/sfx';
 import { KeyLatch } from '../input/keyLatch';
+import { isPortraitPhone, isTouchMode } from '../input/touch';
 import { canCraft, currentWeapon, nextRecipe, objectiveText, shardsMissing, type GameState } from '../state/gameState';
+import { TouchPad } from '../ui/touchPad';
+import { centerDesignArea, type ViewRect } from '../ui/view';
 import { Button, panel, textStyle } from '../ui/widgets';
 import type { GameScene } from './GameScene';
 
@@ -43,6 +46,14 @@ export class UIScene extends Phaser.Scene {
   private bossBar!: Phaser.GameObjects.Graphics;
   private bossLabel!: Phaser.GameObjects.Text;
   private soundButton!: Button;
+  /** HUD groups pinned to the screen edges (the screen can be wider or taller than 1600x900). */
+  private vignette!: Phaser.GameObjects.Image;
+  private hudTopLeft!: Phaser.GameObjects.Container;
+  private hudTop!: Phaser.GameObjects.Container;
+  private hudTopRight!: Phaser.GameObjects.Container;
+  private hudBottom!: Phaser.GameObjects.Container;
+  private touchPad!: TouchPad;
+  private touchLayout: boolean | null = null;
   private shown = { health: -1, max: -1, shards: -1, tier: -1, objective: '', bossFraction: -1, bossVisible: false };
 
   private modal: Modal | null = null;
@@ -68,13 +79,14 @@ export class UIScene extends Phaser.Scene {
     this.forgeParts = [];
     this.craftLockUntil = 0;
 
-    this.add.image(0, 0, 'vignette').setOrigin(0, 0).setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+    this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0, 0);
 
-    // Top-left: hearts, shards and the current sword.
-    this.add.image(40, 88, shardKey(this)).setScale(0.85);
+    // Top-left: hearts, shards and the current sword. (Hearts are added in refreshHud.)
+    this.hudTopLeft = this.add.container(0, 0);
     this.shardText = this.add.text(64, 70, '0', textStyle(30, '#c8fdff', { fontStyle: 'bold', stroke: '#07061a', strokeThickness: 5 }));
     this.weaponIcon = this.add.image(22, 142, swordKey(this, 0)).setOrigin(0, 0.5).setScale(0.8).setRotation(-0.35);
     this.weaponText = this.add.text(92, 124, '', textStyle(22, '#ffffff', { fontStyle: 'bold', stroke: '#07061a', strokeThickness: 5 }));
+    this.hudTopLeft.add([this.add.image(40, 88, shardKey(this)).setScale(0.85), this.shardText, this.weaponIcon, this.weaponText]);
 
     // Top-centre: the objective.
     this.objectiveBg = this.add.graphics();
@@ -88,21 +100,28 @@ export class UIScene extends Phaser.Scene {
       .text(CX, 96, BOSS.name, textStyle(20, '#ffffff', { fontStyle: 'bold', stroke: '#07061a', strokeThickness: 5 }))
       .setOrigin(0.5)
       .setVisible(false);
+    this.hudTop = this.add.container(0, 0, [this.objectiveBg, this.objectiveLabel, this.bossBar, this.bossLabel]);
 
-    // Top-right: sound and pause.
-    this.soundButton = new Button(this, GAME_WIDTH - 220, 40, 170, 46, this.soundLabel(), () => this.toggleSound(), { fontSize: 20 });
-    new Button(this, GAME_WIDTH - 70, 40, 110, 46, 'Pause', () => this.openPause(), { fontSize: 20, color: COLORS.purple });
+    // Top-right: sound and pause, placed relative to the right edge.
+    this.soundButton = new Button(this, -220, 40, 170, 46, this.soundLabel(), () => this.toggleSound(), { fontSize: 20 });
+    const pause = new Button(this, -70, 40, 110, 46, 'Pause', () => this.openPause(), { fontSize: 20, color: COLORS.purple });
+    this.hudTopRight = this.add.container(0, 0, [this.soundButton.container, pause.container]);
 
-    // Bottom: a compact reminder of the controls.
-    this.add
+    // Bottom: a compact reminder of the keyboard controls (hidden on touch screens).
+    const hint = this.add
       .text(
         CX,
-        GAME_HEIGHT - 24,
+        -24,
         'Move: WASD / Arrows     Swing: Space / Click     Dodge: Shift     Use: E     Pause: Esc',
         textStyle(18, '#d9d4ff', { stroke: '#07061a', strokeThickness: 5 }),
       )
       .setOrigin(0.5)
       .setAlpha(0.85);
+    this.hudBottom = this.add.container(0, 0, [hint]);
+
+    this.touchPad = new TouchPad(this);
+    this.touchLayout = null;
+    centerDesignArea(this, (view) => this.layoutHud(view));
 
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
@@ -134,6 +153,7 @@ export class UIScene extends Phaser.Scene {
 
   update(): void {
     this.refreshHud();
+    this.refreshTouch();
     // Always read every key, so a press from before a menu opened cannot leak into it.
     const esc = this.keys.esc.take();
     const e = this.keys.e.take();
@@ -142,7 +162,8 @@ export class UIScene extends Phaser.Scene {
 
     const modal = this.modal;
     if (!modal) {
-      if (esc) this.openPause();
+      // Esc, or turning a phone upright (the page asks to turn it back), pauses the game.
+      if (esc || isPortraitPhone()) this.openPause();
       return;
     }
     if (this.time.now < modal.readyAt) return;
@@ -167,6 +188,29 @@ export class UIScene extends Phaser.Scene {
     this.openPause();
   }
 
+  /** Pin each HUD group to its edge of the screen. Runs at start and whenever the window resizes. */
+  private layoutHud(view: ViewRect): void {
+    this.vignette.setPosition(view.left, view.top).setDisplaySize(view.width, view.height);
+    this.hudTopLeft.setPosition(view.left, view.top);
+    this.hudTop.setPosition(0, view.top);
+    this.hudTopRight.setPosition(view.right, view.top);
+    this.hudBottom.setPosition(0, view.bottom);
+    this.touchPad.layout(view);
+  }
+
+  /** Show the on-screen controls while playing on a touch screen. */
+  private refreshTouch(): void {
+    const touch = isTouchMode();
+    if (touch !== this.touchLayout) {
+      this.touchLayout = touch;
+      this.hudBottom.setVisible(!touch);
+      // Bigger sound and pause buttons for fingers.
+      this.hudTopRight.setScale(touch ? 1.35 : 1);
+    }
+    this.touchPad.setVisible(touch && !this.modal && this.adventure.canPause);
+    this.touchPad.setCanInteract(this.adventure.canInteract);
+  }
+
   // ------------------------------------------------------------------ HUD
 
   private refreshHud(): void {
@@ -177,6 +221,7 @@ export class UIScene extends Phaser.Scene {
       for (const h of this.hearts) h.destroy();
       this.hearts = [];
       for (let i = 0; i < s.maxHealth; i++) this.hearts.push(this.add.image(38 + i * 40, 36, 'heart_full'));
+      this.hudTopLeft.add(this.hearts);
       shown.max = s.maxHealth;
       shown.health = -1;
     }
@@ -246,7 +291,8 @@ export class UIScene extends Phaser.Scene {
     this.scene.pause('Game');
     const root = this.add.container(0, 0).setDepth(1000);
     // A full-screen sheet behind the menu also swallows clicks meant for the game.
-    const sheet = this.add.rectangle(CX, CY, GAME_WIDTH, GAME_HEIGHT, 0x05031a, shade).setInteractive();
+    // Drawn oversized so it still covers screens wider or taller than 1600x900.
+    const sheet = this.add.rectangle(CX, CY, GAME_WIDTH * 3, GAME_HEIGHT * 3, 0x05031a, shade).setInteractive();
     root.add(sheet);
     if (kind === 'dialogue') {
       sheet.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
@@ -280,7 +326,7 @@ export class UIScene extends Phaser.Scene {
     root.add(panel(this, CX, GAME_HEIGHT - 150, 1180, 210, COLORS.pink, 0.96));
     root.add(
       this.add
-        .text(CX + 560, GAME_HEIGHT - 66, 'E, Space or click to continue', textStyle(18, '#b7b0e6'))
+        .text(CX + 560, GAME_HEIGHT - 66, isTouchMode() ? 'Tap to continue' : 'E, Space or click to continue', textStyle(18, '#b7b0e6'))
         .setOrigin(1, 0.5),
     );
     this.renderDialogueLine();
@@ -342,11 +388,13 @@ export class UIScene extends Phaser.Scene {
     const root = this.beginModal('forge', 0.6);
     root.add(panel(this, CX, CY, 920, 560, COLORS.orange));
     root.add(this.add.text(CX, CY - 232, 'The Dream Forge', textStyle(44, '#ffb13d', { fontStyle: 'bold' })).setOrigin(0.5));
-    root.add(
-      this.add
-        .text(CX, CY + 250, 'Space or Enter: craft          E or Esc: leave', textStyle(18, '#b7b0e6'))
-        .setOrigin(0.5),
-    );
+    if (!isTouchMode()) {
+      root.add(
+        this.add
+          .text(CX, CY + 250, 'Space or Enter: craft          E or Esc: leave', textStyle(18, '#b7b0e6'))
+          .setOrigin(0.5),
+      );
+    }
     sfx.play('ui');
     this.renderForge();
   }
@@ -462,7 +510,7 @@ export class UIScene extends Phaser.Scene {
       () => {
         if (!confirming) {
           confirming = true;
-          restart.setText('Really? Click again');
+          restart.setText(isTouchMode() ? 'Really? Tap again' : 'Really? Click again');
           return;
         }
         this.restartAdventure();
@@ -475,7 +523,9 @@ export class UIScene extends Phaser.Scene {
         .text(
           CX,
           CY + 170,
-          'Move: WASD or arrows\nSwing: Space or click     Dodge: Shift\nUse things: E     Resume: Esc',
+          isTouchMode()
+            ? 'Walk: drag a thumb on the left side\nSwing, Dodge and Use: the buttons on the right'
+            : 'Move: WASD or arrows\nSwing: Space or click     Dodge: Shift\nUse things: E     Resume: Esc',
           textStyle(20, '#d9d4ff', { align: 'center', lineSpacing: 8 }),
         )
         .setOrigin(0.5),
@@ -526,6 +576,8 @@ export class UIScene extends Phaser.Scene {
       root.add(new Button(this, CX, CY + 140, 400, 68, 'Wake up at camp', () => go('camp'), { color: COLORS.pink }).container);
       this.modal!.primary = () => go('camp');
     }
-    root.add(this.add.text(CX, CY + 208, 'Press Space or Enter to try again', textStyle(18, '#b7b0e6')).setOrigin(0.5));
+    if (!isTouchMode()) {
+      root.add(this.add.text(CX, CY + 208, 'Press Space or Enter to try again', textStyle(18, '#b7b0e6')).setOrigin(0.5));
+    }
   }
 }
