@@ -23,6 +23,16 @@ export type SfxName =
   | 'ice'
   | 'poison'
   | 'thorns'
+  | 'crystal'
+  | 'clang'
+  | 'charge'
+  | 'bonk'
+  | 'swoop'
+  | 'roar'
+  | 'claw'
+  | 'pounce'
+  | 'checkpoint'
+  | 'deeper'
   | 'defeat'
   | 'victory';
 
@@ -224,6 +234,46 @@ class Sfx {
       case 'thorns':
         this.noise(0.3, { from: 2600, to: 500, vol: 0.18 });
         this.tone(240, 0.24, { type: 'triangle', slideTo: 480, vol: 0.1, delay: 0.05 });
+        break;
+      case 'crystal':
+        this.noise(0.35, { from: 6000, to: 1800, vol: 0.16, q: 3 });
+        [1568, 2093, 2637, 1760].forEach((f, i) => this.tone(f, 0.25, { type: 'triangle', vol: 0.08, delay: i * 0.05 }));
+        break;
+      case 'clang':
+        this.tone(1250, 0.22, { type: 'square', slideTo: 1100, vol: 0.07 });
+        this.tone(1870, 0.18, { type: 'triangle', vol: 0.08 });
+        this.noise(0.06, { from: 5000, to: 3000, vol: 0.1 });
+        break;
+      case 'charge':
+        this.noise(0.45, { from: 300, to: 900, vol: 0.16, q: 0.8 });
+        this.tone(110, 0.4, { type: 'sawtooth', slideTo: 160, vol: 0.08 });
+        break;
+      case 'bonk':
+        this.tone(160, 0.2, { type: 'triangle', slideTo: 60, vol: 0.2 });
+        this.noise(0.12, { from: 900, to: 200, vol: 0.14 });
+        break;
+      case 'swoop':
+        this.noise(0.4, { from: 600, to: 3800, vol: 0.12, q: 1.5 });
+        this.tone(900, 0.35, { type: 'sine', slideTo: 300, vol: 0.06 });
+        break;
+      case 'roar':
+        this.tone(140, 0.55, { type: 'sawtooth', slideTo: 90, vol: 0.12, attack: 0.04 });
+        this.tone(420, 0.3, { type: 'triangle', slideTo: 260, vol: 0.08, delay: 0.05 });
+        this.noise(0.5, { from: 700, to: 300, vol: 0.1 });
+        break;
+      case 'claw':
+        [0, 0.05, 0.1].forEach((d) => this.noise(0.09, { from: 3800, to: 1400, vol: 0.14, delay: d, q: 2 }));
+        break;
+      case 'pounce':
+        this.noise(0.3, { from: 500, to: 2400, vol: 0.14 });
+        this.tone(220, 0.25, { type: 'triangle', slideTo: 440, vol: 0.08 });
+        break;
+      case 'checkpoint':
+        [523, 784, 1047].forEach((f, i) => this.tone(f, 0.2, { type: 'triangle', vol: 0.12, delay: i * 0.08 }));
+        break;
+      case 'deeper':
+        [784, 659, 523, 392, 330].forEach((f, i) => this.tone(f, 0.45, { type: 'sine', vol: 0.1, delay: i * 0.18 }));
+        this.noise(1.2, { from: 3000, to: 400, vol: 0.06, q: 0.6 });
         break;
       case 'defeat':
         [392, 330, 262].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.14, delay: i * 0.2 }));

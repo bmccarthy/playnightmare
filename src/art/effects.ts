@@ -112,6 +112,10 @@ export function makeEffectTextures(scene: Phaser.Scene): void {
     withGlow(ctx, '#c93fff', 7, () => ellipse(ctx, 17, 17, 10.5, 10.5, radial(ctx, 14, 13, 12, [[0, '#f0c8ff'], [1, '#a13fe0']]), OUTLINE, 2));
     ellipse(ctx, 13.5, 13, 2.6, 2, '#ffffff');
   });
+  makeTexture(scene, 'shot_spit_cave', 34, 34, (ctx) => {
+    withGlow(ctx, '#ff9a3d', 7, () => ellipse(ctx, 17, 17, 10.5, 10.5, radial(ctx, 14, 13, 12, [[0, '#fff0c8'], [1, '#ff9a3d']]), OUTLINE, 2));
+    ellipse(ctx, 13.5, 13, 2.6, 2, '#ffffff');
+  });
   makeTexture(scene, 'shot_fire', 52, 52, (ctx) => {
     withGlow(ctx, '#ff5fa8', 10, () => {
       shape(

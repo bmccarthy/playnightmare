@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTY, WEAPONS } from '../config';
+import { LEVELS } from '../levels';
 import {
   DEFAULT_NAME,
   MAX_NAME_LENGTH,
@@ -10,13 +11,17 @@ import {
   currentWeapon,
   heal,
   nextRecipe,
+  isLastLevel,
   objectiveId,
   objectiveText,
   recoverForRetry,
   sanitizeName,
   shardsMissing,
+  startLevel,
   takeDamage,
 } from './gameState';
+
+const FOREST_COSTS = LEVELS[0].forge.map((r) => r.cost);
 
 describe('knight name', () => {
   it('falls back to a default for blank or missing names', () => {
@@ -49,7 +54,7 @@ describe('crafting', () => {
 
   it('crafts each sword once, spending exactly the cost', () => {
     const s = createState('Ada');
-    addShards(s, WEAPONS[1].cost - 1);
+    addShards(s, FOREST_COSTS[0] - 1);
     expect(shardsMissing(s)).toBe(1);
     expect(craft(s)).toBe(false);
 
@@ -63,7 +68,7 @@ describe('crafting', () => {
     expect(craft(s)).toBe(false);
     expect(s.weaponTier).toBe(1);
 
-    addShards(s, WEAPONS[2].cost + 3);
+    addShards(s, FOREST_COSTS[1] + 3);
     expect(craft(s)).toBe(true);
     expect(currentWeapon(s).key).toBe('fire');
     expect(s.shards).toBe(3);
@@ -130,8 +135,8 @@ describe('objectives', () => {
     addShards(s, 5);
     expect(objectiveId(s)).toBe('forge');
     craft(s);
-    expect(objectiveId(s)).toBe('thorns');
-    s.bramblesCleared = true;
+    expect(objectiveId(s)).toBe('gate');
+    s.gateCleared = true;
     expect(objectiveId(s)).toBe('boss');
     s.bossDefeated = true;
     expect(objectiveId(s)).toBe('exit');
@@ -145,5 +150,45 @@ describe('objectives', () => {
     expect(objectiveText(s)).toContain('0/8');
     addShards(s, 8);
     expect(objectiveText(s)).toContain('Fire Sword now');
+  });
+});
+
+describe('moving between levels', () => {
+  it('keeps the sword, refills hearts and starts the new level fresh', () => {
+    const s = createState('Ada', undefined, 'normal');
+    s.metFireball = true;
+    addShards(s, 20);
+    craft(s);
+    craft(s);
+    expect(s.weaponTier).toBe(2);
+    s.gateCleared = true;
+    s.bossDefeated = true;
+    takeDamage(s, 3);
+    expect(isLastLevel(s)).toBe(LEVELS.length === 1);
+
+    startLevel(s, 1);
+    expect(s.level).toBe(Math.min(1, LEVELS.length - 1));
+    expect(s.weaponTier).toBe(2);
+    expect(s.health).toBe(s.maxHealth);
+    expect(s.shards).toBe(0);
+    expect(s.shardsCollected).toBe(20);
+    expect(s.gateCleared).toBe(false);
+    expect(s.bossDefeated).toBe(false);
+    expect(s.checkpoint).toBe(0);
+    expect(s.metFireball).toBe(true);
+  });
+
+  it("gives anyone starting at a later level that level's starting sword", () => {
+    for (const [i, level] of LEVELS.entries()) {
+      const s = createState('Ada', undefined, 'easy', i);
+      expect(s.level).toBe(i);
+      expect(s.weaponTier).toBe(level.startTier);
+      expect(s.metFireball).toBe(level.fireballJoined);
+    }
+  });
+
+  it('falls back to the first level for a level that does not exist', () => {
+    expect(createState('Ada', undefined, 'easy', 99).level).toBe(0);
+    expect(createState('Ada', undefined, 'easy', -1).level).toBe(0);
   });
 });

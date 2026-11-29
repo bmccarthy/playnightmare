@@ -1,17 +1,18 @@
 /**
- * The two regular monsters.
+ * The monster base class and the two forest monsters (the cave monsters are in their own files).
  *
  *   Gloomling - runs up, wiggles (the warning), then pounces in a straight line.
  *   Spitbloom - rooted to the spot, puffs up (the warning), then spits a slow orb.
  */
 import Phaser from 'phaser';
 import { GLOOMLING, SHARDS, SPITBLOOM } from '../config';
-import { gloomlingKeys, spitbloomKeys } from '../art/characters';
+import { gloomlingKeys, spitbloomKeys, type ArtVariant } from '../art/characters';
 import { fitArt } from '../art/overrides';
 import { sfx } from '../audio/sfx';
+import type { EnemyKind } from '../levels/types';
 import type { GameScene } from '../scenes/GameScene';
 
-export type EnemyKind = 'gloomling' | 'spitbloom';
+export type { EnemyKind } from '../levels/types';
 
 export abstract class Enemy {
   alive = true;
@@ -34,6 +35,16 @@ export abstract class Enemy {
     this.maxHp = hp;
   }
 
+  /** The physics body that bumps into walls, or null for monsters that never move or that fly. */
+  get physicsBody(): Phaser.Types.Physics.Arcade.ImageWithDynamicBody | null {
+    return null;
+  }
+
+  /** True while the sword cannot reach it (for example while flying high). */
+  get swordProof(): boolean {
+    return false;
+  }
+
   /** Feet position. */
   abstract get x(): number;
   abstract get y(): number;
@@ -48,8 +59,19 @@ export abstract class Enemy {
   protected abstract onHurt(fromX: number, fromY: number): void;
   protected abstract removeVisuals(): void;
 
+  /** Return true if a hit from this spot bounces off (armor). */
+  protected deflects(_fromX: number, _fromY: number): boolean {
+    return false;
+  }
+
   hurt(damage: number, fromX: number, fromY: number): void {
     if (!this.alive) return;
+    if (this.deflects(fromX, fromY)) {
+      sfx.play('clang');
+      this.scene.sparks(this.cx, this.cy, 0xffe066, 4);
+      this.scene.onEnemyDeflect(this);
+      return;
+    }
     this.hp -= damage;
     this.flashT = 0.09;
     sfx.play('hit');
@@ -92,9 +114,9 @@ export class Gloomling extends Enemy {
   private clock = Math.random() * 10;
   private faceLeft = false;
 
-  constructor(scene: GameScene, x: number, y: number) {
+  constructor(scene: GameScene, x: number, y: number, variant: ArtVariant) {
     super(scene, x, y, GLOOMLING.health);
-    this.frames = gloomlingKeys(scene);
+    this.frames = gloomlingKeys(scene, variant);
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
     this.body.body.setSize(30, 20, true);
     this.body.setCollideWorldBounds(true);
@@ -104,7 +126,7 @@ export class Gloomling extends Enemy {
     this.bang = scene.add.image(x, y, 'bang').setVisible(false);
   }
 
-  get physicsBody(): Phaser.Types.Physics.Arcade.ImageWithDynamicBody {
+  override get physicsBody(): Phaser.Types.Physics.Arcade.ImageWithDynamicBody {
     return this.body;
   }
   get x(): number {
@@ -293,17 +315,19 @@ export class Spitbloom extends Enemy {
   private readonly ring: Phaser.GameObjects.Image;
   private readonly frames: [string, string];
   private readonly baseScale: number;
+  private readonly variant: ArtVariant;
   private state: BloomState = 'cooldown';
   private t = 0.6 + Math.random();
   private windupTotal = 1;
   private clock = Math.random() * 10;
   private shake = 0;
 
-  constructor(scene: GameScene, x: number, y: number) {
+  constructor(scene: GameScene, x: number, y: number, variant: ArtVariant) {
     super(scene, x, y, SPITBLOOM.health);
     this.px = x;
     this.py = y;
-    this.frames = spitbloomKeys(scene);
+    this.variant = variant;
+    this.frames = spitbloomKeys(scene, variant);
     this.shadow = scene.add.image(x, y, 'shadow').setDepth(-50).setScale(0.9);
     this.sprite = scene.add.image(x, y + 6, this.frames[0]).setOrigin(0.5, 0.97).setDepth(y + 6);
     this.baseScale = fitArt(this.sprite, 72);
@@ -378,8 +402,8 @@ export class Spitbloom extends Enemy {
       radius: 11,
       damage: SPITBLOOM.damage,
       team: 'foe',
-      texture: 'shot_spit',
-      glowTint: 0xc93fff,
+      texture: this.variant === 'cave' ? 'shot_spit_cave' : 'shot_spit',
+      glowTint: this.variant === 'cave' ? 0xff9a3d : 0xc93fff,
     });
     sfx.play('enemyShot');
   }
