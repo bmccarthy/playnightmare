@@ -142,8 +142,8 @@ const CLAW = '#fffbe8';
 function claw(ctx: Ctx, x: number, y: number, angle: number, len: number): void {
   const tipX = x + Math.cos(angle) * len;
   const tipY = y + Math.sin(angle) * len;
-  const nx = Math.cos(angle + Math.PI / 2) * 3.4;
-  const ny = Math.sin(angle + Math.PI / 2) * 3.4;
+  const nx = Math.cos(angle + Math.PI / 2) * 4.6;
+  const ny = Math.sin(angle + Math.PI / 2) * 4.6;
   shape(
     ctx,
     () => {
@@ -162,7 +162,7 @@ function paw(ctx: Ctx, x: number, y: number, raised: boolean): void {
   ellipse(ctx, x, y, 15, 11, FUR, OUTLINE, 2.5);
   ellipse(ctx, x + 2, y + 3, 8, 5, FUR_LIGHT);
   const base = raised ? -0.5 : 0.35;
-  for (let i = 0; i < 3; i++) claw(ctx, x + 10, y - 6 + i * 6, base + (i - 1) * 0.35, raised ? 24 : 16);
+  for (let i = 0; i < 3; i++) claw(ctx, x + 10, y - 7 + i * 7, base + (i - 1) * 0.38, raised ? 34 : 22);
 }
 
 function drawClaws(ctx: Ctx, pose: ClawsPose): void {

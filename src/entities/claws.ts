@@ -109,9 +109,9 @@ export class Claws implements Boss {
     return this.frenzy ? CLAWS.frenzySpeed : 1;
   }
 
-  /** Keep Claws inside its den, a little away from the walls. */
-  private insideDen(px: number, py: number): boolean {
-    return inArena(this.scene.level.arena, { x: px / CELL, y: py / CELL }, 0.84);
+  /** Keep Claws inside its den, a little away from the walls (pounces may reach a bit further). */
+  private insideDen(px: number, py: number, shrink = 0.84): boolean {
+    return inArena(this.scene.level.arena, { x: px / CELL, y: py / CELL }, shrink);
   }
 
   activate(): void {
@@ -276,14 +276,14 @@ export class Claws implements Boss {
           break;
       }
     }
-    // Never leave the den.
-    if (!this.insideDen(this.x + vx * dt * 4, this.y + vy * dt * 4)) {
+    // Never leave the den. (A pounce's lane was already checked when it was aimed.)
+    const pouncing = this.state === 'act' && this.attack === 'pounce';
+    if (!pouncing && !this.insideDen(this.x + vx * dt * 2, this.y + vy * dt * 2)) {
       const hx = this.homeX - this.x;
       const hy = this.homeY - this.y;
       const hd = Math.hypot(hx, hy) || 1;
-      if (this.state === 'act' && this.attack === 'pounce') this.land(false);
-      vx = (hx / hd) * 60;
-      vy = (hy / hd) * 60;
+      vx = (hx / hd) * 80;
+      vy = (hy / hd) * 80;
     }
     this.blocker.setVelocity(vx, vy);
     this.drawWarnings();
@@ -339,7 +339,7 @@ export class Claws implements Boss {
       let reach = 0;
       const want = Math.min(CLAWS.pounce.maxDistance, d + 70);
       for (let s = 16; s <= want; s += 16) {
-        if (!this.insideDen(this.x + Math.cos(this.aim) * s, this.y + Math.sin(this.aim) * s)) break;
+        if (!this.insideDen(this.x + Math.cos(this.aim) * s, this.y + Math.sin(this.aim) * s, 0.95)) break;
         reach = s;
       }
       this.from = { x: this.x, y: this.y };
@@ -393,6 +393,11 @@ export class Claws implements Boss {
     }
     const speed = CLAWS.pounce.speed * this.speedMul;
     if (done + speed * dt >= total) {
+      // One last check where it lands.
+      if (!this.landedHit && !knight.dead && Math.hypot(knight.x - this.to.x, knight.y - this.to.y) < 78) {
+        if (knight.takeHit(CLAWS.pounce.damage, this.x, this.y)) this.landedHit = true;
+      }
+      this.blocker.body.reset(this.to.x, this.to.y - 26);
       this.land(this.landedHit);
       return { x: 0, y: 0 };
     }
@@ -472,8 +477,9 @@ export class Claws implements Boss {
   private drawWarnings(): void {
     const g = this.fx;
     g.clear();
-    if (this.state !== 'telegraph') return;
-    const p = 1 - this.t / this.total;
+    const breathing = this.state === 'act' && this.attack === 'fire';
+    if (this.state !== 'telegraph' && !breathing) return;
+    const p = breathing ? 1 : 1 - this.t / this.total;
     if (this.attack === 'swipe') {
       const half = (CLAWS.swipe.halfAngleDeg * Math.PI) / 180;
       g.fillStyle(COLORS.clawsRed, 0.16 + 0.26 * p);
@@ -515,7 +521,7 @@ export class Claws implements Boss {
     } else {
       const m = this.mouth();
       const half = (CLAWS.fire.halfAngleDeg * Math.PI) / 180;
-      g.fillStyle(COLORS.clawsOrange, 0.14 + 0.22 * p);
+      g.fillStyle(breathing ? 0xffe066 : COLORS.clawsOrange, breathing ? 0.45 : 0.14 + 0.22 * p);
       g.slice(m.x, m.y, CLAWS.fire.length, this.aim - half, this.aim + half, false);
       g.fillPath();
       g.lineStyle(4, 0xffe066, 0.5 + 0.4 * p);

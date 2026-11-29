@@ -7,7 +7,9 @@ import { fitArt } from '../art/overrides';
 import { ARMOR_COLORS, HAIR_COLORS, HELMET_STYLES, cssToNumber } from '../art/palette';
 import { sfx } from '../audio/sfx';
 import { canFullscreen, isFullscreen, isTouchMode, toggleFullscreen } from '../input/touch';
+import { LEVELS } from '../levels';
 import { DEFAULT_LOOK, DEFAULT_NAME, MAX_NAME_LENGTH, createState, sanitizeName, type HelmetStyle, type KnightLook } from '../state/gameState';
+import { readSave, type SaveData } from '../state/save';
 import { centerDesignArea } from '../ui/view';
 import { Button, keyCap, panel, textStyle } from '../ui/widgets';
 
@@ -57,6 +59,7 @@ export class TitleScene extends Phaser.Scene {
   private styleButtons: { id: HelmetStyle; button: Button }[] = [];
   private difficultyButtons: { id: Difficulty; button: Button }[] = [];
   private difficultyBlurb!: Phaser.GameObjects.Text;
+  private save: SaveData | null = null;
   private starting = false;
 
   constructor() {
@@ -65,6 +68,7 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     this.prefs = loadPrefs();
+    this.save = readSave();
     this.swatchRings = { armor: [], hair: [] };
     this.styleButtons = [];
     this.difficultyButtons = [];
@@ -76,8 +80,16 @@ export class TitleScene extends Phaser.Scene {
     this.buildHowToPanel();
 
     const touch = isTouchMode();
-    new Button(this, CX, 836, 480, 80, 'Start the Adventure!', () => this.startGame(), { color: COLORS.pink, fontSize: 34 });
-    if (!touch) this.add.text(CX + 262, 836, 'or press Enter', textStyle(20, '#b7b0e6')).setOrigin(0, 0.5);
+    const save = this.save;
+    if (save && save.level > 0) {
+      // There is an adventure to continue: make that the big button.
+      new Button(this, CX - 290, 836, 400, 72, 'New Adventure', () => this.startGame(0), { color: COLORS.purple, fontSize: 28 });
+      new Button(this, CX + 170, 836, 500, 80, `Continue: Level ${save.level + 1}`, () => this.continueGame(), { color: COLORS.pink, fontSize: 32 });
+      if (!touch) this.add.text(CX + 432, 836, 'or press Enter', textStyle(20, '#b7b0e6')).setOrigin(0, 0.5);
+    } else {
+      new Button(this, CX, 836, 480, 80, 'Start the Adventure!', () => this.startGame(0), { color: COLORS.pink, fontSize: 34 });
+      if (!touch) this.add.text(CX + 262, 836, 'or press Enter', textStyle(20, '#b7b0e6')).setOrigin(0, 0.5);
+    }
 
     // Top-right corner of the screen: sound, and on phones a fullscreen switch to hide the address bar.
     const sound = new Button(this, -110, 44, 180, 46, sfx.muted ? 'Sound: Off' : 'Sound: On', () => {
@@ -96,7 +108,7 @@ export class TitleScene extends Phaser.Scene {
     centerDesignArea(this, (view) => corner.setPosition(view.right, view.top));
 
     const enter = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER, false);
-    enter.on('down', () => this.startGame());
+    enter.on('down', () => this.startDefault());
 
     this.cameras.main.fadeIn(500, 7, 6, 26);
     this.refreshChoices();
@@ -177,7 +189,7 @@ export class TitleScene extends Phaser.Scene {
     this.nameInput.value = this.prefs.name;
     this.nameInput.setAttribute('aria-label', "Knight's name");
     this.nameInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') this.startGame();
+      if (ev.key === 'Enter') this.startDefault();
     });
     dom.updateSize();
 
@@ -272,9 +284,21 @@ export class TitleScene extends Phaser.Scene {
       this.difficultyButtons.push({ id, button });
     });
     this.difficultyBlurb = this.add.text(px, 676, '', textStyle(20, '#fff7c2', { align: 'center', wordWrap: { width: 600 } })).setOrigin(0.5);
-    this.add
-      .text(px, 730, 'Collect dream shards, forge a sword, beat the three-headed dog!', textStyle(19, '#b7b0e6', { align: 'center', wordWrap: { width: 600 } }))
-      .setOrigin(0.5);
+    const reached = this.save?.reached ?? 0;
+    if (reached > 0) {
+      // Levels already reached can be played again (or skipped to).
+      this.add.text(900, 730, 'Play a level:', textStyle(22, '#d9d4ff', { fontStyle: 'bold' })).setOrigin(0, 0.5);
+      for (let i = 0; i <= reached && i < LEVELS.length; i++) {
+        new Button(this, 1110 + i * 110, 730, 96, 46, String(i + 1), () => (i === this.save?.level ? this.continueGame() : this.startGame(i)), {
+          fontSize: 22,
+          color: COLORS.turquoise,
+        });
+      }
+    } else {
+      this.add
+        .text(px, 730, 'Collect dream shards, forge swords, and beat the nightmare bosses!', textStyle(19, '#b7b0e6', { align: 'center', wordWrap: { width: 600 } }))
+        .setOrigin(0.5);
+    }
   }
 
   /** Update highlights and the preview after any choice changes. */
@@ -290,7 +314,35 @@ export class TitleScene extends Phaser.Scene {
     this.preview.setScale(fitArt(this.preview, 80) * 2.5);
   }
 
-  private startGame(): void {
+  /** Enter key: continue if there is something to continue, otherwise start fresh. */
+  private startDefault(): void {
+    const dev = this.devLevel();
+    if (dev !== null) this.startGame(dev);
+    else if (this.save && this.save.level > 0) this.continueGame();
+    else this.startGame(0);
+  }
+
+  /** While developing, add ?level=2 to the address to jump straight to a level. */
+  private devLevel(): number | null {
+    if (!import.meta.env.DEV) return null;
+    const n = Number(new URLSearchParams(window.location.search).get('level'));
+    return Number.isInteger(n) && n >= 1 && n <= LEVELS.length ? n - 1 : null;
+  }
+
+  private continueGame(): void {
+    const save = this.save;
+    if (!save) {
+      this.startGame(0);
+      return;
+    }
+    this.startGame(save.level, (state) => {
+      state.weaponTier = Math.max(state.weaponTier, save.weaponTier);
+      state.shardsCollected = save.shardsCollected;
+      state.retries = save.retries;
+    });
+  }
+
+  private startGame(level: number, adjust?: (state: ReturnType<typeof createState>) => void): void {
     if (this.starting) return;
     this.starting = true;
     sfx.unlock();
@@ -299,7 +351,8 @@ export class TitleScene extends Phaser.Scene {
     const typed = this.nameInput.value;
     this.prefs.name = typed.slice(0, MAX_NAME_LENGTH);
     savePrefs(this.prefs);
-    const state = createState(sanitizeName(typed), this.prefs.look, this.prefs.difficulty);
+    const state = createState(sanitizeName(typed), this.prefs.look, this.prefs.difficulty, level);
+    adjust?.(state);
     this.registry.set('state', state);
     this.nameInput.blur();
     this.cameras.main.fadeOut(350, 7, 6, 26);

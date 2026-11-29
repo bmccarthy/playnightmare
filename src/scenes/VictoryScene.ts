@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { dragonKeys, knightKeys, puppyKey, swordKey, SWORD_ORIGIN_X } from '../art/characters';
+import { kittenKey } from '../art/cavern';
 import { linear, makeTexture } from '../art/draw';
 import { fitArt } from '../art/overrides';
 import { sfx } from '../audio/sfx';
@@ -91,9 +92,13 @@ export class VictoryScene extends Phaser.Scene {
     let frame = 0;
     this.time.addEvent({ delay: 170, loop: true, callback: () => dragon.setTexture(frames[(frame = 1 - frame)]) });
 
-    const puppy = this.add.image(CX + 420, 720, puppyKey(this)).setScale(1.5);
-    this.tweens.add({ targets: puppy, scaleY: 1.56, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.add.text(CX + 470, 630, 'z z z', { fontFamily: 'Georgia, serif', fontSize: '30px', fontStyle: 'italic', color: '#ffffff' });
+    // The bosses, who were only having bad dreams, fast asleep.
+    const puppy = this.add.image(CX + 400, 730, puppyKey(this)).setScale(1.4);
+    this.tweens.add({ targets: puppy, scaleY: 1.46, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const kitten = this.add.image(CX - 420, 735, kittenKey(this)).setScale(1.4).setFlipX(true);
+    this.tweens.add({ targets: kitten, scaleY: 1.46, duration: 1700, yoyo: true, repeat: -1, delay: 400, ease: 'Sine.easeInOut' });
+    this.add.text(CX + 450, 640, 'z z z', { fontFamily: 'Georgia, serif', fontSize: '30px', fontStyle: 'italic', color: '#ffffff' });
+    this.add.text(CX - 540, 650, 'z z z', { fontFamily: 'Georgia, serif', fontSize: '30px', fontStyle: 'italic', color: '#ffffff' });
 
     new Button(this, CX, 832, 380, 72, 'Play Again', () => this.scene.start('Title'), { color: COLORS.pink, fontSize: 32 });
 

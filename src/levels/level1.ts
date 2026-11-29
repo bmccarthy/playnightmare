@@ -109,7 +109,8 @@ export const LEVEL_1: LevelDef = {
     ],
     bossDefeated: [
       { speaker: 'fireball', text: 'You did it, {name}! Look... it was only a sleepy puppy having a bad dream.' },
-      { speaker: 'fireball', text: "The gate is open! Come on, let's wake up!" },
+      { speaker: 'fireball', text: 'The gate is open! But... hmm. It does not smell like home. It smells like... crystals?' },
+      { speaker: 'fireball', text: "Only one way to find out. Let's go, {name}!" },
     ],
   },
   gateBarks: {
