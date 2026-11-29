@@ -12,9 +12,13 @@ export const OVERRIDE_SLOTS = [
   'gloomling',
   'spitbloom',
   'dog',
+  'shellback',
+  'swooper',
+  'claws',
   'shard',
   'chest',
   'tree',
+  'rock',
   'mushroom',
 ] as const;
 export type OverrideSlot = (typeof OVERRIDE_SLOTS)[number];

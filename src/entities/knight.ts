@@ -94,7 +94,7 @@ export class Knight {
     this.shownTier = tier;
     this.sword.setTexture(swordKey(this.scene, tier));
     this.slash.setTexture(slashKey(this.scene, tier));
-    this.swordGlow.setVisible(tier >= 2);
+    this.swordGlow.setVisible(tier >= 2).setTint(tier >= 3 ? 0x7df9ff : 0xff9a3d);
   }
 
   update(dt: number): void {

@@ -14,6 +14,7 @@ import { dogArt, puppyKey, type HeadColor } from '../art/characters';
 import { fitArt } from '../art/overrides';
 import { sfx } from '../audio/sfx';
 import type { GameScene } from '../scenes/GameScene';
+import type { Boss } from './boss';
 
 type BossState = 'idle' | 'telegraph' | 'breath' | 'stagger' | 'dead';
 
@@ -47,7 +48,10 @@ interface Blob {
   t: number;
 }
 
-export class Cerberus {
+export class Cerberus implements Boss {
+  readonly name = BOSS.name;
+  readonly nickname = 'the dog';
+  readonly marks = [BOSS.blueHeadAt, BOSS.greenHeadAt, BOSS.frenzyAt];
   alive = true;
   active = false;
   hp: number;
@@ -87,7 +91,7 @@ export class Cerberus {
     this.scene = scene;
     this.homeX = x;
     this.homeY = y;
-    this.maxHp = scene.diff.bossHealth;
+    this.maxHp = BOSS.health[scene.state.difficulty];
     this.hp = this.maxHp;
 
     const art = dogArt(scene);

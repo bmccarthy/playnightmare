@@ -6,9 +6,10 @@
  * hurt the knight and no keys can get "stuck".
  */
 import Phaser from 'phaser';
-import { BOSS, COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { RETRY_LINES, SPEAKER_NAMES, fill, type DialogueLine } from '../content/dialogue';
 import { dragonKeys, swordKey } from '../art/characters';
+import { clawsArt } from '../art/cavern';
 import { shardKey } from '../art/effects';
 import { sfx } from '../audio/sfx';
 import { KeyLatch } from '../input/keyLatch';
@@ -97,7 +98,7 @@ export class UIScene extends Phaser.Scene {
     // The boss health bar (hidden until the fight).
     this.bossBar = this.add.graphics().setVisible(false);
     this.bossLabel = this.add
-      .text(CX, 96, BOSS.name, textStyle(20, '#ffffff', { fontStyle: 'bold', stroke: '#07061a', strokeThickness: 5 }))
+      .text(CX, 96, '', textStyle(20, '#ffffff', { fontStyle: 'bold', stroke: '#07061a', strokeThickness: 5 }))
       .setOrigin(0.5)
       .setVisible(false);
     this.hudTop = this.add.container(0, 0, [this.objectiveBg, this.objectiveLabel, this.bossBar, this.bossLabel]);
@@ -262,15 +263,16 @@ export class UIScene extends Phaser.Scene {
       this.bossBar.setVisible(bossVisible).clear();
       this.bossLabel.setVisible(bossVisible);
       if (bossVisible) {
+        if (this.bossLabel.text !== boss.name) this.bossLabel.setText(boss.name);
         const w = 640;
         const x = CX - w / 2;
         const y = 112;
         this.bossBar.fillStyle(COLORS.ink, 0.85).fillRoundedRect(x - 5, y - 5, w + 10, 32, 12);
         if (fraction > 0) this.bossBar.fillStyle(COLORS.bossPink, 1).fillRoundedRect(x, y, Math.max(12, w * fraction), 22, 8);
         this.bossBar.lineStyle(3, 0xffffff, 0.9).strokeRoundedRect(x - 5, y - 5, w + 10, 32, 12);
-        // Marks where the other heads wake up.
+        // Marks where the fight changes.
         this.bossBar.fillStyle(0xffffff, 0.8);
-        for (const mark of [BOSS.blueHeadAt, BOSS.greenHeadAt, BOSS.frenzyAt]) this.bossBar.fillRect(x + w * mark - 1.5, y, 3, 22);
+        for (const mark of boss.marks) this.bossBar.fillRect(x + w * mark - 1.5, y, 3, 22);
       }
     }
   }
@@ -356,12 +358,16 @@ export class UIScene extends Phaser.Scene {
     } else {
       if (line.speaker === 'fireball') {
         add(this.add.image(CX - 480, top - 4, dragonKeys(this)[0]).setScale(2.3));
+      } else if (line.speaker === 'claws') {
+        const art = clawsArt(this);
+        const img = add(this.add.image(CX - 470, top + 70, art.whole ?? art.poses.roar).setOrigin(0.5, 1));
+        img.setScale(Math.min(140 / img.height, 190 / img.width));
       } else {
         add(this.add.image(CX - 520, top + 10, 'dog_head_pink_1').setScale(0.95));
         add(this.add.image(CX - 440, top + 10, 'dog_head_green_1').setScale(0.95));
         add(this.add.image(CX - 480, top - 16, 'dog_head_blue_1').setScale(1.05));
       }
-      const color = line.speaker === 'fireball' ? '#ff9a3d' : '#ff7fd0';
+      const color = line.speaker === 'fireball' ? '#ff9a3d' : line.speaker === 'claws' ? '#ffb13d' : '#ff7fd0';
       add(this.add.text(CX - 370, top - 82, SPEAKER_NAMES[line.speaker], textStyle(24, color, { fontStyle: 'bold' })));
       add(this.add.text(CX - 370, top - 46, text, textStyle(28, '#ffffff', { wordWrap: { width: 900 }, lineSpacing: 6 })));
     }
@@ -426,7 +432,7 @@ export class UIScene extends Phaser.Scene {
       card(CX, 'YOUR SWORD', s.weaponTier, current.name, COLORS.orange);
       add(
         this.add
-          .text(CX, CY + 86, `The ${current.name} is the best sword there is.\nNothing left to craft - go get that dog!`, textStyle(26, '#fff7c2', { align: 'center', lineSpacing: 8 }))
+          .text(CX, CY + 86, `The ${current.name} is the best this forge can make.\nNothing left to craft here - go get ${this.adventure.boss.nickname}!`, textStyle(26, '#fff7c2', { align: 'center', lineSpacing: 8 }))
           .setOrigin(0.5),
       );
       add(new Button(this, CX, CY + 182, 260, 60, 'Leave', () => this.closeModal(), { color: COLORS.purple }).container);
@@ -434,11 +440,11 @@ export class UIScene extends Phaser.Scene {
     }
 
     card(CX - 230, 'YOU HAVE', s.weaponTier, current.name, COLORS.purple);
-    card(CX + 230, 'THE FORGE CAN MAKE', s.weaponTier + 1, next.name, COLORS.orange);
+    card(CX + 230, 'THE FORGE CAN MAKE', next.tier, next.weapon.name, COLORS.orange);
     const arrow = add(this.add.graphics());
     arrow.fillStyle(COLORS.yellow, 1).fillTriangle(CX - 22, CY - 108, CX - 22, CY - 52, CX + 26, CY - 80);
 
-    add(this.add.text(CX, CY + 66, next.blurb, textStyle(24, '#ffffff', { align: 'center', wordWrap: { width: 800 } })).setOrigin(0.5));
+    add(this.add.text(CX, CY + 66, next.weapon.blurb, textStyle(24, '#ffffff', { align: 'center', wordWrap: { width: 800 } })).setOrigin(0.5));
 
     const affordable = canCraft(s);
     const missing = shardsMissing(s);
@@ -454,7 +460,7 @@ export class UIScene extends Phaser.Scene {
         .setOrigin(0, 0.5),
     );
 
-    const craftLabel = affordable ? `Craft the ${next.name}!` : `Find ${missing} more shard${missing === 1 ? '' : 's'}`;
+    const craftLabel = affordable ? `Craft the ${next.weapon.name}!` : `Find ${missing} more shard${missing === 1 ? '' : 's'}`;
     const craftButton = new Button(this, CX - 110, CY + 188, 430, 62, craftLabel, () => this.tryCraft(), { color: COLORS.orange });
     craftButton.setEnabled(affordable);
     add(craftButton.container);
@@ -569,7 +575,7 @@ export class UIScene extends Phaser.Scene {
       this.closeModal();
     };
     if (inBossFight) {
-      root.add(new Button(this, CX - 190, CY + 140, 350, 68, 'Fight the dog again', () => go('boss'), { color: COLORS.pink }).container);
+      root.add(new Button(this, CX - 190, CY + 140, 350, 68, `Fight ${this.adventure.boss.nickname} again`, () => go('boss'), { color: COLORS.pink }).container);
       root.add(new Button(this, CX + 190, CY + 140, 350, 68, 'Rest at camp first', () => go('camp'), { color: COLORS.purple }).container);
       this.modal!.primary = () => go('boss');
     } else {

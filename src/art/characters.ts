@@ -189,13 +189,22 @@ export function dragonKeys(scene: Phaser.Scene): [string, string] {
 
 // ---------------------------------------------------------------- gloomling
 
-function drawGloomling(ctx: Ctx, frame: number): void {
-  ellipse(ctx, 17, 43 + (frame ? -2 : 0), 6.5, 4, '#24165e', OUTLINE);
-  ellipse(ctx, 35, 43 + (frame ? 0 : -2), 6.5, 4, '#24165e', OUTLINE);
-  poly(ctx, [10, 20, 5, 2, 21, 13], '#4a30c0', OUTLINE);
-  poly(ctx, [42, 20, 47, 2, 31, 13], '#4a30c0', OUTLINE);
-  poly(ctx, [11, 15, 9, 7, 16, 12], '#ff7fd0');
-  poly(ctx, [41, 15, 43, 7, 36, 12], '#ff7fd0');
+/** Forest or cave colors for the monsters that appear in both. */
+export type ArtVariant = 'forest' | 'cave';
+
+const GLOOM_COLORS: Record<ArtVariant, { feet: string; ears: string; inner: string; top: string; bottom: string; eyes: string; eyeGlow: string }> = {
+  forest: { feet: '#24165e', ears: '#4a30c0', inner: '#ff7fd0', top: '#8466f5', bottom: '#3a22a0', eyes: '#e6ff5c', eyeGlow: '#d6ff3d' },
+  cave: { feet: '#173a6a', ears: '#1f6f9a', inner: '#7df9ff', top: '#5fc8e6', bottom: '#1f4f8a', eyes: '#ffc46a', eyeGlow: '#ff9a3d' },
+};
+
+function drawGloomling(ctx: Ctx, frame: number, variant: ArtVariant): void {
+  const k = GLOOM_COLORS[variant];
+  ellipse(ctx, 17, 43 + (frame ? -2 : 0), 6.5, 4, k.feet, OUTLINE);
+  ellipse(ctx, 35, 43 + (frame ? 0 : -2), 6.5, 4, k.feet, OUTLINE);
+  poly(ctx, [10, 20, 5, 2, 21, 13], k.ears, OUTLINE);
+  poly(ctx, [42, 20, 47, 2, 31, 13], k.ears, OUTLINE);
+  poly(ctx, [11, 15, 9, 7, 16, 12], k.inner);
+  poly(ctx, [41, 15, 43, 7, 36, 12], k.inner);
   shape(
     ctx,
     () => {
@@ -203,12 +212,12 @@ function drawGloomling(ctx: Ctx, frame: number): void {
       ctx.bezierCurveTo(5, 6, 47, 6, 47, 30);
       ctx.bezierCurveTo(47, 45, 5, 45, 5, 30);
     },
-    linear(ctx, 0, 10, 0, 44, [[0, '#8466f5'], [1, '#3a22a0']]),
+    linear(ctx, 0, 10, 0, 44, [[0, k.top], [1, k.bottom]]),
     OUTLINE,
   );
-  withGlow(ctx, '#d6ff3d', 7, () => {
-    ellipse(ctx, 17.5, 25, 5.6, 6.6, '#e6ff5c');
-    ellipse(ctx, 34.5, 25, 5.6, 6.6, '#e6ff5c');
+  withGlow(ctx, k.eyeGlow, 7, () => {
+    ellipse(ctx, 17.5, 25, 5.6, 6.6, k.eyes);
+    ellipse(ctx, 34.5, 25, 5.6, 6.6, k.eyes);
   });
   ellipse(ctx, 18.5, 26, 1.8, 4, '#1a1030');
   ellipse(ctx, 33.5, 26, 1.8, 4, '#1a1030');
@@ -219,16 +228,23 @@ function drawGloomling(ctx: Ctx, frame: number): void {
   poly(ctx, [29, 34.5, 33, 34.5, 31, 39], '#ffffff');
 }
 
-export function gloomlingKeys(scene: Phaser.Scene): [string, string] {
+export function gloomlingKeys(scene: Phaser.Scene, variant: ArtVariant = 'forest'): [string, string] {
   const ovr = overrideKey(scene, 'gloomling');
   if (ovr) return [ovr, ovr];
-  for (const f of [0, 1]) makeTexture(scene, `gloomling_${f}`, 52, 48, (ctx) => drawGloomling(ctx, f));
-  return ['gloomling_0', 'gloomling_1'];
+  const base = variant === 'forest' ? 'gloomling' : `gloomling_${variant}`;
+  for (const f of [0, 1]) makeTexture(scene, `${base}_${f}`, 52, 48, (ctx) => drawGloomling(ctx, f, variant));
+  return [`${base}_0`, `${base}_1`];
 }
 
 // ---------------------------------------------------------------- spitbloom
 
-function drawSpitbloom(ctx: Ctx, open: boolean): void {
+const BLOOM_COLORS: Record<ArtVariant, { leaf: string; stem: string; petal: string; glowPetal: string; head: [string, string]; iris: string; spit: string }> = {
+  forest: { leaf: '#19c2b0', stem: '#1fd6b6', petal: '#ff4fb0', glowPetal: '#ff4fb0', head: ['#4ff0dc', '#0f8f8a'], iris: '#c93fff', spit: '#d68bff' },
+  cave: { leaf: '#6a4fc0', stem: '#8f6bff', petal: '#7df9ff', glowPetal: '#7df9ff', head: ['#ffb0e0', '#b04f9a'], iris: '#ff9a3d', spit: '#ffc46a' },
+};
+
+function drawSpitbloom(ctx: Ctx, open: boolean, variant: ArtVariant): void {
+  const k = BLOOM_COLORS[variant];
   for (const side of [-1, 1]) {
     shape(
       ctx,
@@ -237,7 +253,7 @@ function drawSpitbloom(ctx: Ctx, open: boolean): void {
         ctx.quadraticCurveTo(30 + side * 22, 64, 30 + side * 24, 50);
         ctx.quadraticCurveTo(30 + side * 8, 54, 30, 68);
       },
-      '#19c2b0',
+      k.leaf,
       OUTLINE,
     );
   }
@@ -247,7 +263,7 @@ function drawSpitbloom(ctx: Ctx, open: boolean): void {
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 9;
   ctx.stroke();
-  ctx.strokeStyle = '#1fd6b6';
+  ctx.strokeStyle = k.stem;
   ctx.lineWidth = 5;
   ctx.stroke();
 
@@ -258,16 +274,16 @@ function drawSpitbloom(ctx: Ctx, open: boolean): void {
     const tip = [cx + Math.cos(a) * 28, cy + Math.sin(a) * 26];
     const l = [cx + Math.cos(a - 0.3) * 15, cy + Math.sin(a - 0.3) * 14];
     const r = [cx + Math.cos(a + 0.3) * 15, cy + Math.sin(a + 0.3) * 14];
-    poly(ctx, [l[0], l[1], tip[0], tip[1], r[0], r[1]], '#ff4fb0', OUTLINE, 1.5);
+    poly(ctx, [l[0], l[1], tip[0], tip[1], r[0], r[1]], k.petal, OUTLINE, 1.5);
   }
-  ellipse(ctx, 30, 24, 17, 16, radial(ctx, 25, 18, 20, [[0, '#4ff0dc'], [1, '#0f8f8a']]), OUTLINE);
+  ellipse(ctx, 30, 24, 17, 16, radial(ctx, 25, 18, 20, [[0, k.head[0]], [1, k.head[1]]]), OUTLINE);
   ellipse(ctx, 30, 20.5, 8.5, 8.5, '#ffffff', OUTLINE, 1.5);
-  ellipse(ctx, 30, 21.5, 5.2, 5.2, '#c93fff');
+  ellipse(ctx, 30, 21.5, 5.2, 5.2, k.iris);
   ellipse(ctx, 30, 21.5, 2.5, 2.5, '#1a1030');
   ellipse(ctx, 28.4, 19.6, 1.2, 1.2, '#ffffff');
   if (open) {
-    withGlow(ctx, '#c93fff', 8, () => ellipse(ctx, 30, 34, 5.2, 4.6, '#3a0f55', OUTLINE, 1.5));
-    ellipse(ctx, 30, 34.6, 2.4, 2, '#d68bff');
+    withGlow(ctx, k.iris, 8, () => ellipse(ctx, 30, 34, 5.2, 4.6, '#3a0f55', OUTLINE, 1.5));
+    ellipse(ctx, 30, 34.6, 2.4, 2, k.spit);
   } else {
     shape(
       ctx,
@@ -283,12 +299,13 @@ function drawSpitbloom(ctx: Ctx, open: boolean): void {
 }
 
 /** [mouth closed, mouth open] */
-export function spitbloomKeys(scene: Phaser.Scene): [string, string] {
+export function spitbloomKeys(scene: Phaser.Scene, variant: ArtVariant = 'forest'): [string, string] {
   const ovr = overrideKey(scene, 'spitbloom');
   if (ovr) return [ovr, ovr];
-  makeTexture(scene, 'spitbloom_0', 60, 72, (ctx) => drawSpitbloom(ctx, false));
-  makeTexture(scene, 'spitbloom_1', 60, 72, (ctx) => drawSpitbloom(ctx, true));
-  return ['spitbloom_0', 'spitbloom_1'];
+  const base = variant === 'forest' ? 'spitbloom' : `spitbloom_${variant}`;
+  makeTexture(scene, `${base}_0`, 60, 72, (ctx) => drawSpitbloom(ctx, false, variant));
+  makeTexture(scene, `${base}_1`, 60, 72, (ctx) => drawSpitbloom(ctx, true, variant));
+  return [`${base}_0`, `${base}_1`];
 }
 
 // ---------------------------------------------------------------- the three-headed dog
@@ -440,6 +457,21 @@ function drawSword(ctx: Ctx, tier: number): void {
     line(ctx, [31, 20, 54, 20], '#b98447', 1.5);
     return;
   }
+  if (tier >= 3) {
+    // The Crystal Sword: a long faceted blade of dream crystal.
+    rrect(ctx, 6, 16.5, 15, 7, 3, '#2a5f8a', OUTLINE, 1.5);
+    withGlow(ctx, '#ff9ad8', 6, () => ellipse(ctx, 6, 20, 4.2, 4.2, '#ff9ad8', OUTLINE, 1.5));
+    const tip = 86;
+    const blade = [26, 13, tip - 14, 12, tip, 20, tip - 14, 28, 26, 27];
+    withGlow(ctx, '#7df9ff', 14, () => {
+      poly(ctx, blade, linear(ctx, 0, 12, 0, 28, [[0, '#e8feff'], [0.5, '#7df0ff'], [1, '#3aa6d8']]));
+    });
+    poly(ctx, [26, 13, tip - 14, 12, tip, 20, 26, 20], 'rgba(255,255,255,0.45)');
+    poly(ctx, blade, null, '#e8feff', 1.6);
+    line(ctx, [30, 20, tip - 6, 20], '#ffffff', 1.6);
+    poly(ctx, [19, 6, 26, 14, 26, 26, 19, 34, 23, 20], '#b68bff', OUTLINE, 1.5);
+    return;
+  }
   const fire = tier >= 2;
   const tip = fire ? 80 : 73;
   rrect(ctx, 8, 16.5, 14, 7, 3, fire ? '#7a2a4a' : '#5a3a8a', OUTLINE, 1.5);
@@ -481,7 +513,11 @@ export function slashKey(scene: Phaser.Scene, tier: number): string {
       ctx.arc(cx, cy, SLASH_RADIUS, -a, a);
       ctx.quadraticCurveTo(cx + SLASH_RADIUS * 0.62, cy, cx + Math.cos(-a) * SLASH_RADIUS, cy + Math.sin(-a) * SLASH_RADIUS);
     };
-    if (tier >= 2) {
+    if (tier >= 3) {
+      withGlow(ctx, '#7df9ff', 14, () => {
+        shape(ctx, build, linear(ctx, cx + 50, 0, cx + 104, 0, [[0, 'rgba(182,139,255,0.2)'], [0.6, '#7df0ff'], [1, '#e8feff']]));
+      });
+    } else if (tier >= 2) {
       withGlow(ctx, '#ff9a3d', 14, () => {
         shape(ctx, build, linear(ctx, cx + 50, 0, cx + 104, 0, [[0, 'rgba(255,95,184,0.2)'], [0.6, '#ffb13d'], [1, '#fff6a8']]));
       });

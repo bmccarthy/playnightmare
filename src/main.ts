@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
 import { BootScene } from './scenes/BootScene';
+import { DeeperScene } from './scenes/DeeperScene';
 import { GameScene } from './scenes/GameScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
@@ -26,7 +27,7 @@ const game = new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: 0 }, debug: false },
   },
-  scene: [BootScene, TitleScene, GameScene, UIScene, VictoryScene],
+  scene: [BootScene, TitleScene, GameScene, UIScene, DeeperScene, VictoryScene],
 });
 
 // Handy while developing: poke at the running game from the browser console.

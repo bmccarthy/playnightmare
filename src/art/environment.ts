@@ -1,4 +1,4 @@
-/** Scenery artwork, painted in code: trees, mushrooms, the camp, chests, thorns and the exit gate. */
+/** Scenery artwork, painted in code: trees, cave rocks and crystals, mushrooms, the camp, chests, gates. */
 import Phaser from 'phaser';
 import { OUTLINE, ellipse, line, linear, makeTexture, poly, radial, rrect, shape, withGlow, type Ctx } from './draw';
 import { overrideKey } from './overrides';
@@ -387,6 +387,127 @@ function drawExit(ctx: Ctx, open: boolean): void {
   withGlow(ctx, gem, 8, () => poly(ctx, [104, 12, 111, 21, 104, 30, 97, 21], gem, OUTLINE, 1.5));
 }
 
+// ---------------------------------------------------------------- crystal caverns
+
+interface CrystalColors {
+  light: string;
+  base: string;
+  dark: string;
+  glow: string;
+}
+
+const TEAL_CRYSTAL: CrystalColors = { light: '#c8fdff', base: '#5fe6ff', dark: '#2a8fb8', glow: '#7df9ff' };
+const PINK_CRYSTAL: CrystalColors = { light: '#ffe0f4', base: '#ff8fd8', dark: '#c24f9e', glow: '#ff9ad8' };
+const VIOLET_CRYSTAL: CrystalColors = { light: '#ece0ff', base: '#b68bff', dark: '#6a3fd0', glow: '#c9a8ff' };
+const ROCK = '#3a3566';
+const ROCK_LIGHT = '#544c88';
+const ROCK_DARK = '#28244a';
+
+/** One six-sided crystal standing on (x, y), `h` tall, leaning sideways by `lean`. */
+function crystal(ctx: Ctx, x: number, y: number, w: number, h: number, lean: number, c: CrystalColors, glow = 8): void {
+  const tip = [x + lean, y - h];
+  const sl = [x - w / 2 + lean * 0.7, y - h * 0.72];
+  const sr = [x + w / 2 + lean * 0.7, y - h * 0.72];
+  const mid = [x + lean * 0.75, y - h * 0.7];
+  withGlow(ctx, c.glow, glow, () => {
+    poly(ctx, [x - w / 2, y, sl[0], sl[1], tip[0], tip[1], sr[0], sr[1], x + w / 2, y], c.base, OUTLINE, 2);
+  });
+  poly(ctx, [x - w / 2, y, sl[0], sl[1], tip[0], tip[1], mid[0], mid[1], x + lean * 0.1, y], c.light);
+  poly(ctx, [x + w / 2, y, sr[0], sr[1], tip[0], tip[1], mid[0], mid[1], x + lean * 0.1, y], c.dark);
+  poly(ctx, [x - w / 2, y, sl[0], sl[1], tip[0], tip[1], sr[0], sr[1], x + w / 2, y], null, OUTLINE, 2);
+  line(ctx, [x - w * 0.22 + lean * 0.2, y - h * 0.12, sl[0] + w * 0.18, sl[1] + 4], 'rgba(255,255,255,0.75)', 1.6);
+}
+
+function boulder(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
+  ellipse(ctx, x, y, rx, ry, ROCK, OUTLINE, 3);
+  ellipse(ctx, x - rx * 0.25, y - ry * 0.35, rx * 0.55, ry * 0.4, ROCK_LIGHT);
+  line(ctx, [x + rx * 0.2, y - ry * 0.1, x + rx * 0.45, y + ry * 0.45], ROCK_DARK, 2);
+}
+
+function drawRockPillar(ctx: Ctx): void {
+  boulder(ctx, 56, 112, 44, 24);
+  boulder(ctx, 50, 80, 36, 24);
+  boulder(ctx, 62, 50, 30, 22);
+  boulder(ctx, 52, 24, 20, 16);
+  for (const [x, y, c] of [[34, 98, '#7df9ff'], [78, 70, '#ff9ad8'], [44, 40, '#7df9ff']] as const) {
+    withGlow(ctx, c, 6, () => ellipse(ctx, x, y, 2, 2, c));
+  }
+}
+
+function drawCrystalCluster(ctx: Ctx, c: CrystalColors): void {
+  boulder(ctx, 56, 116, 48, 20);
+  crystal(ctx, 34, 118, 20, 58, -12, c);
+  crystal(ctx, 80, 118, 20, 64, 12, c);
+  crystal(ctx, 56, 120, 30, 112, 2, c, 12);
+  crystal(ctx, 44, 124, 14, 34, -6, c);
+}
+
+function drawStalagmite(ctx: Ctx): void {
+  shape(
+    ctx,
+    () => {
+      ctx.moveTo(18, 134);
+      ctx.quadraticCurveTo(36, 90, 50, 14);
+      ctx.quadraticCurveTo(58, 2, 64, 16);
+      ctx.quadraticCurveTo(76, 90, 96, 134);
+      ctx.closePath();
+    },
+    linear(ctx, 20, 0, 96, 0, [[0, ROCK_LIGHT], [0.5, ROCK], [1, ROCK_DARK]]),
+    OUTLINE,
+    3,
+  );
+  for (const y of [110, 84, 58, 36]) line(ctx, [57 - (134 - y) * 0.2 + 6, y, 57 + (134 - y) * 0.2 - 6 + 20 * (y / 134), y - 4], ROCK_DARK, 2);
+  crystal(ctx, 86, 134, 14, 30, 6, TEAL_CRYSTAL);
+}
+
+/** The cave walls: rock pillars, stalagmites and crystal clusters. */
+export function caveWallKeys(scene: Phaser.Scene): string[] {
+  const ovr = overrideKey(scene, 'rock');
+  if (ovr) return [ovr];
+  makeTexture(scene, 'cave_pillar', 112, 140, drawRockPillar);
+  makeTexture(scene, 'cave_stalagmite', 112, 140, drawStalagmite);
+  makeTexture(scene, 'cave_crystal_teal', 112, 140, (ctx) => drawCrystalCluster(ctx, TEAL_CRYSTAL));
+  makeTexture(scene, 'cave_crystal_pink', 112, 140, (ctx) => drawCrystalCluster(ctx, PINK_CRYSTAL));
+  makeTexture(scene, 'cave_crystal_violet', 112, 140, (ctx) => drawCrystalCluster(ctx, VIOLET_CRYSTAL));
+  return [
+    'cave_pillar',
+    'cave_pillar',
+    'cave_stalagmite',
+    'cave_pillar',
+    'cave_crystal_teal',
+    'cave_stalagmite',
+    'cave_crystal_violet',
+    'cave_pillar',
+    'cave_crystal_pink',
+  ];
+}
+
+/** Little glowing crystals on the cave floor. */
+export function crystalDecorKeys(scene: Phaser.Scene): string[] {
+  makeTexture(scene, 'floor_crystal_a', 44, 48, (ctx) => {
+    crystal(ctx, 15, 46, 10, 22, -4, TEAL_CRYSTAL, 6);
+    crystal(ctx, 26, 46, 14, 38, 2, TEAL_CRYSTAL, 6);
+    crystal(ctx, 34, 46, 9, 18, 5, TEAL_CRYSTAL, 6);
+  });
+  makeTexture(scene, 'floor_crystal_b', 44, 48, (ctx) => {
+    crystal(ctx, 16, 46, 12, 30, -5, PINK_CRYSTAL, 6);
+    crystal(ctx, 29, 46, 11, 24, 4, PINK_CRYSTAL, 6);
+  });
+  makeTexture(scene, 'floor_crystal_c', 44, 48, (ctx) => {
+    crystal(ctx, 22, 46, 13, 34, 0, VIOLET_CRYSTAL, 6);
+    crystal(ctx, 12, 46, 8, 16, -5, TEAL_CRYSTAL, 6);
+  });
+  return ['floor_crystal_a', 'floor_crystal_b', 'floor_crystal_a', 'floor_crystal_c'];
+}
+
+/** One piece of the crystal wall in front of Claws's den. */
+function drawCrystalWall(ctx: Ctx): void {
+  crystal(ctx, 22, 84, 22, 62, -10, TEAL_CRYSTAL, 10);
+  crystal(ctx, 60, 84, 22, 58, 9, VIOLET_CRYSTAL, 10);
+  crystal(ctx, 40, 86, 30, 82, 1, TEAL_CRYSTAL, 14);
+  crystal(ctx, 52, 86, 14, 30, 4, PINK_CRYSTAL, 6);
+}
+
 export function mushroomKeys(scene: Phaser.Scene): string[] {
   const ovr = overrideKey(scene, 'mushroom');
   if (ovr) return [ovr];
@@ -413,6 +534,7 @@ export function makeEnvironmentTextures(scene: Phaser.Scene): void {
   makeTexture(scene, 'bulbs', 40, 50, drawBulbPlant);
   makeTexture(scene, 'rock', 64, 52, drawRock);
   makeTexture(scene, 'bramble', 80, 86, drawBramble);
+  makeTexture(scene, 'crystal_wall', 80, 90, drawCrystalWall);
   makeTexture(scene, 'forge', 124, 124, drawForge);
   makeTexture(scene, 'campfire_0', 84, 84, (ctx) => drawCampfire(ctx, 0));
   makeTexture(scene, 'campfire_1', 84, 84, (ctx) => drawCampfire(ctx, 1));

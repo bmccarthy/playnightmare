@@ -1,25 +1,38 @@
 /**
- * The adventure itself: builds the forest and runs the knight, Fireball, monsters and boss.
+ * The adventure itself: builds the current level and runs the knight, Fireball, monsters and boss.
  * Menus, dialogue and the HUD live in UIScene, which pauses this scene while they are open.
  */
 import Phaser from 'phaser';
 import { CAMP, CELL, DIFFICULTY, FONT, WEAPONS, type DifficultySettings, type WeaponSettings } from '../config';
-import { BARKS, DIALOGUE, fill } from '../content/dialogue';
+import { BARKS, BOSS_BARKS, CRAFTED, ENEMY_BARKS, ENOUGH_FOR, fill } from '../content/dialogue';
 import { sfx } from '../audio/sfx';
-import { Cerberus } from '../entities/cerberus';
+import { createBoss, type Boss } from '../entities/boss';
 import { Dragon } from '../entities/dragon';
-import { Enemy, Gloomling, Spitbloom, type EnemyKind } from '../entities/enemies';
+import type { Enemy, EnemyKind } from '../entities/enemies';
 import { Knight } from '../entities/knight';
+import { createEnemy } from '../entities/monsters';
 import { Pickups, type Chest } from '../entities/pickups';
 import { Projectiles } from '../entities/projectiles';
 import { Controls } from '../input/controls';
 import { isTouchMode } from '../input/touch';
-import { canCraft, craft, heal, objectiveId, recoverForRetry, type GameState } from '../state/gameState';
-import { ARENA, PLACEMENTS, WORLD_HEIGHT, WORLD_WIDTH, buildLayout, buildSolidGrid, idx, px, type Layout, type Pt } from '../world/layout';
+import type { LevelDef } from '../levels/types';
+import { writeSave } from '../state/save';
+import {
+  canCraft,
+  craft,
+  currentLevel,
+  heal,
+  isLastLevel,
+  nextRecipe,
+  objectiveId,
+  recoverForRetry,
+  startLevel,
+  type GameState,
+} from '../state/gameState';
+import { buildLayout, buildSolidGrid, monsterList, px, type Layout, type Pt } from '../world/layout';
+import { THEMES } from '../world/themes';
 import { TOP_MARGIN, buildWorld, type World } from '../world/worldBuilder';
 import type { UIScene } from './UIScene';
-
-type BarkKey = Exclude<keyof typeof BARKS, 'quips'>;
 
 interface Interaction {
   x: number;
@@ -30,11 +43,12 @@ interface Interaction {
 
 export class GameScene extends Phaser.Scene {
   state!: GameState;
+  level!: LevelDef;
   diff!: DifficultySettings;
   controls!: Controls;
   knight!: Knight;
   dragon!: Dragon;
-  boss!: Cerberus;
+  boss!: Boss;
   projectiles!: Projectiles;
   pickups!: Pickups;
   enemies: Enemy[] = [];
@@ -52,7 +66,7 @@ export class GameScene extends Phaser.Scene {
   private healT = 0;
   private wasHealing = false;
   private lowHealthCd = 0;
-  private thornCd = 0;
+  private gateCd = 0;
   private quipT = 40;
   private clock = 0;
   private ending = false;
@@ -65,58 +79,63 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.state = this.registry.get('state') as GameState;
+    this.level = currentLevel(this.state);
     this.diff = DIFFICULTY[this.state.difficulty];
-    this.layout = buildLayout();
-    this.solid = buildSolidGrid(this.layout, { bramblesOpen: false, exitOpen: false });
+    this.layout = buildLayout(this.level);
+    this.solid = buildSolidGrid(this.layout, { gateOpen: false, exitOpen: false });
     this.enemies = [];
     this.barked = new Set();
     this.healT = 0;
     this.wasHealing = false;
     this.lowHealthCd = 0;
-    this.thornCd = 0;
+    this.gateCd = 0;
     this.quipT = 40;
     this.clock = 0;
     this.ending = false;
     this.diedInBossFight = false;
+    writeSave(this.state);
 
-    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.world = buildWorld(this, this.layout);
+    const theme = THEMES[this.level.theme];
+    const variant = this.level.theme === 'caverns' ? 'cave' : 'forest';
+    this.physics.world.setBounds(0, 0, this.layout.width, this.layout.height);
+    this.world = buildWorld(this, this.layout, theme);
     this.controls = new Controls(this);
     this.projectiles = new Projectiles(this);
     this.pickups = new Pickups(this);
 
-    const start = px(PLACEMENTS.playerStart);
+    const start = px(this.level.start.knight);
     this.knight = new Knight(this, start.x, start.y);
-    const dragonStart = px(PLACEMENTS.dragonStart);
+    const dragonStart = px(this.level.start.fireball);
     this.dragon = new Dragon(this, dragonStart.x, dragonStart.y);
+    if (this.state.metFireball) this.dragon.join();
 
-    for (const p of PLACEMENTS.shards.map(px)) this.pickups.spawnShard(p.x, p.y);
-    for (const p of PLACEMENTS.chests.map(px)) {
+    for (const p of this.level.shards.map(px)) this.pickups.spawnShard(p.x, p.y);
+    for (const p of this.level.chests.map(px)) {
       const chest = this.pickups.addChest(p.x, p.y);
       const block = this.add.zone(chest.x, chest.y - 8, 50, 26);
       this.physics.add.existing(block, true);
       this.world.props.add(block);
     }
 
-    const gloomBodies: Phaser.GameObjects.GameObject[] = [];
-    for (const p of PLACEMENTS.gloomlings.map(px)) {
-      const g = new Gloomling(this, p.x, p.y);
-      this.enemies.push(g);
-      gloomBodies.push(g.physicsBody);
+    const groundBodies: Phaser.GameObjects.GameObject[] = [];
+    for (const m of monsterList(this.level)) {
+      const p = px(m.at);
+      const enemy = createEnemy(m.kind, this, p.x, p.y, variant);
+      this.enemies.push(enemy);
+      if (enemy.physicsBody) groundBodies.push(enemy.physicsBody);
     }
-    for (const p of PLACEMENTS.spitblooms.map(px)) this.enemies.push(new Spitbloom(this, p.x, p.y));
 
-    const bossAt = px(PLACEMENTS.boss);
-    this.boss = new Cerberus(this, bossAt.x, bossAt.y);
+    const bossAt = px(this.level.bossAt);
+    this.boss = createBoss(this.level.boss, this, bossAt.x, bossAt.y);
 
-    const solids = [this.world.walls, this.world.props, this.world.brambleBodies];
+    const solids = [this.world.walls, this.world.props, this.world.gateBodies];
     for (const s of solids) {
       this.physics.add.collider(this.knight.body, s);
-      this.physics.add.collider(gloomBodies, s);
+      this.physics.add.collider(groundBodies, s);
     }
     this.exitCollider = this.physics.add.collider(this.knight.body, this.world.exitBody);
     this.physics.add.collider(this.knight.body, this.boss.blocker);
-    this.physics.add.collider(gloomBodies, gloomBodies);
+    this.physics.add.collider(groundBodies, groundBodies);
 
     // "Press E" prompt and the "this way" arrow.
     this.promptBg = this.add.graphics();
@@ -129,8 +148,8 @@ export class GameScene extends Phaser.Scene {
     // The camera may look a little above the top of the map, so the boss clearing
     // (which sits right at the top) is not hidden behind the hearts and objective.
     const cam = this.cameras.main;
-    cam.setBackgroundColor('#0a0822');
-    cam.setBounds(0, -TOP_MARGIN, WORLD_WIDTH, WORLD_HEIGHT + TOP_MARGIN);
+    cam.setBackgroundColor(theme.background);
+    cam.setBounds(0, -TOP_MARGIN, this.layout.width, this.layout.height + TOP_MARGIN);
     this.camTarget = new Phaser.Math.Vector2(start.x, start.y);
     cam.startFollow(this.camTarget, false, 0.1, 0.1);
     cam.centerOn(start.x, start.y);
@@ -143,7 +162,7 @@ export class GameScene extends Phaser.Scene {
 
     this.scene.launch('UI');
     this.ui = this.scene.get('UI') as UIScene;
-    this.time.delayedCall(700, () => this.ui.showDialogue(DIALOGUE.wakeUp));
+    this.time.delayedCall(700, () => this.ui.showDialogue(this.level.story.intro));
   }
 
   // ------------------------------------------------------------------ frame loop
@@ -163,7 +182,7 @@ export class GameScene extends Phaser.Scene {
     this.projectiles.update(dt);
     this.pickups.update(dt);
 
-    this.updateCamp(dt);
+    this.updateCamps(dt);
     this.updateStory(dt);
     this.updateInteraction();
     this.updateArrow();
@@ -173,7 +192,7 @@ export class GameScene extends Phaser.Scene {
   private afterPhysics(): void {
     // In the boss clearing the camera holds still on the whole arena; elsewhere it follows the knight.
     // (The screen may be taller than 900 on some shapes, so use its real height.)
-    if (this.knightNearArena()) this.camTarget.set(ARENA.x * CELL, this.scale.height / 2 - TOP_MARGIN);
+    if (this.knightNearArena()) this.camTarget.set(this.level.arena.x * CELL, this.scale.height / 2 - TOP_MARGIN);
     else this.camTarget.set(this.knight.x, this.knight.y);
     this.knight.syncVisuals();
     for (const e of this.enemies) e.syncVisuals();
@@ -186,7 +205,7 @@ export class GameScene extends Phaser.Scene {
     const c = Math.floor(x / CELL);
     const r = Math.floor(y / CELL);
     if (c < 0 || r < 0 || c >= this.layout.cols || r >= this.layout.rows) return true;
-    return this.solid[idx(c, r)] === 1;
+    return this.solid[r * this.layout.cols + c] === 1;
   }
 
   hasLineOfSight(x0: number, y0: number, x1: number, y1: number): boolean {
@@ -199,19 +218,27 @@ export class GameScene extends Phaser.Scene {
     return true;
   }
 
-  /** The camp is safe: monsters and their shots stay out. */
+  /** Camps are safe: monsters and their shots stay out. */
   inSafeZone(x: number, y: number): boolean {
-    return Math.hypot(x - this.world.campfire.x, y - this.world.campfire.y) < CAMP.safeRadius;
+    return this.world.camps.some((c) => Math.hypot(x - c.campfire.x, y - c.campfire.y) < CAMP.safeRadius);
+  }
+
+  /** The bottom edge of the boss clearing, in pixels. */
+  private get arenaBottom(): number {
+    return (this.level.arena.y + this.level.arena.ry) * CELL;
+  }
+
+  private knightWithinArenaColumns(): boolean {
+    const a = this.level.arena;
+    return Math.abs(this.knight.x - a.x * CELL) < (a.rx + 1) * CELL;
   }
 
   private knightInArena(): boolean {
-    const k = this.knight;
-    return k.y < 10.95 * CELL && k.x > 32 * CELL && k.x < 48 * CELL;
+    return this.knight.y < this.arenaBottom - 0.15 * CELL && this.knightWithinArenaColumns();
   }
 
   private knightNearArena(): boolean {
-    const k = this.knight;
-    return k.y < 11.4 * CELL && k.x > 32 * CELL && k.x < 48 * CELL;
+    return this.knight.y < this.arenaBottom + 0.3 * CELL && this.knightWithinArenaColumns();
   }
 
   get bossFightActive(): boolean {
@@ -245,24 +272,27 @@ export class GameScene extends Phaser.Scene {
 
     let hit = false;
     for (const e of this.enemies) {
-      if (e.alive && inArc(e.cx, e.cy, e.radius)) {
-        e.hurt(weapon.damage, x, y);
-        hit = true;
+      if (!e.alive || !inArc(e.cx, e.cy, e.radius)) continue;
+      if (e.swordProof) {
+        this.sayOnce('tooHigh', "It's flying too high! Wait until it lands.");
+        continue;
       }
+      e.hurt(weapon.damage, x, y);
+      hit = true;
     }
     if (this.boss.alive && inArc(this.boss.cx, this.boss.cy, this.boss.radius)) {
       this.boss.hurt(weapon.damage);
       hit = true;
     }
-    if (!this.state.bramblesCleared) {
-      const touched = this.world.brambleSprites.some((b) => inArc(b.x, b.y - 30, 34));
+    if (!this.state.gateCleared) {
+      const touched = this.world.gateSprites.some((b) => inArc(b.x, b.y - 30, 34));
       if (touched) {
-        if (this.state.weaponTier >= 1) {
-          this.clearBrambles();
+        if (this.state.weaponTier >= this.level.gate.needsTier) {
+          this.clearGate();
           hit = true;
-        } else if (this.thornCd <= 0) {
-          this.thornCd = 4;
-          this.say('thornsTooTough');
+        } else if (this.gateCd <= 0) {
+          this.gateCd = 4;
+          this.say(this.level.gateBarks.tooTough);
         }
       }
     }
@@ -335,35 +365,46 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ Fireball's speech bubbles
 
-  private say(key: BarkKey): void {
+  private say(text: string): void {
     if (!this.state.metFireball) return;
-    this.dragon.say(fill(BARKS[key], this.state.name));
+    this.dragon.say(fill(text, this.state.name));
   }
 
-  private sayOnce(key: BarkKey): void {
+  /** Say something only the first time it comes up in this level. */
+  private sayOnce(key: string, text: string): void {
     if (this.barked.has(key)) return;
     this.barked.add(key);
-    this.say(key);
+    this.say(text);
   }
 
   // ------------------------------------------------------------------ things that happened
 
   onShardCollected(): void {
-    this.sayOnce('firstShard');
-    if (this.state.weaponTier === 0 && canCraft(this.state)) this.sayOnce('enoughForSword');
-    else if (this.state.weaponTier === 1 && canCraft(this.state)) this.sayOnce('enoughForFire');
+    this.sayOnce('firstShard', BARKS.firstShard);
+    const next = nextRecipe(this.state);
+    if (next && canCraft(this.state)) this.sayOnce(`enough${next.tier}`, ENOUGH_FOR[next.tier] ?? ENOUGH_FOR[1]);
   }
 
   onEnemyNoticed(kind: EnemyKind): void {
-    this.sayOnce(kind === 'gloomling' ? 'firstGloomling' : 'firstSpitbloom');
+    this.sayOnce(`enemy_${kind}`, ENEMY_BARKS[kind]);
+  }
+
+  onEnemyDeflect(_enemy: Enemy): void {
+    this.sayOnce('armor', 'Clang! Its front is too tough. Get behind it, or make it bonk a wall!');
+  }
+
+  onShellbackBonk(): void {
+    this.sayOnce('bonk', "BONK! It's dizzy - hit it now, from any side!");
   }
 
   onEnemyDown(_enemy: Enemy): void {
     this.quipT = Math.max(this.quipT, 12);
   }
 
-  onBossPhase(phase: 'blue' | 'green' | 'frenzy'): void {
-    this.say(phase === 'blue' ? 'blueHead' : phase === 'green' ? 'greenHead' : 'frenzy');
+  /** A boss reached a new part of its fight (the key matches BOSS_BARKS in the dialogue file). */
+  onBossPhase(key: string): void {
+    const line = BOSS_BARKS[this.level.boss][key];
+    if (line) this.say(line);
   }
 
   onKnightDown(): void {
@@ -383,7 +424,7 @@ export class GameScene extends Phaser.Scene {
     this.exitCollider?.destroy();
     this.exitCollider = null;
     this.world.exitBody.destroy();
-    this.solid = buildSolidGrid(this.layout, { bramblesOpen: true, exitOpen: true });
+    this.solid = buildSolidGrid(this.layout, { gateOpen: true, exitOpen: true });
     this.tweens.add({ targets: this.world.exitGlow, alpha: 0.45, duration: 1200 });
     this.tweens.add({
       targets: this.world.exitGlow,
@@ -395,27 +436,30 @@ export class GameScene extends Phaser.Scene {
     });
     this.time.delayedCall(1900, () => {
       sfx.play('chest');
-      this.ui.showDialogue(DIALOGUE.bossDefeated);
+      this.ui.showDialogue(this.level.story.bossDefeated);
     });
   }
 
   /** Called by the forge menu. Returns true if a sword was made. */
   craftNext(): boolean {
-    if (!craft(this.state)) return false;
+    const next = nextRecipe(this.state);
+    if (!next || !craft(this.state)) return false;
     this.knight.refreshWeapon();
     sfx.play('craft');
-    this.barked.add(this.state.weaponTier === 1 ? 'enoughForSword' : 'enoughForFire');
-    this.time.delayedCall(250, () => this.say(this.state.weaponTier === 1 ? 'craftedKnight' : 'craftedFire'));
+    this.barked.add(`enough${next.tier}`);
+    this.time.delayedCall(250, () => this.say(CRAFTED[next.tier] ?? ''));
     return true;
   }
 
-  private clearBrambles(): void {
-    this.state.bramblesCleared = true;
-    this.solid = buildSolidGrid(this.layout, { bramblesOpen: true, exitOpen: false });
-    this.world.brambleBodies.clear(true, true);
-    sfx.play('thorns');
-    for (const b of this.world.brambleSprites) {
-      this.puff(b.x, b.y - 30, 0xff7fd0, 1.6);
+  private clearGate(): void {
+    this.state.gateCleared = true;
+    this.solid = buildSolidGrid(this.layout, { gateOpen: true, exitOpen: false });
+    this.world.gateBodies.clear(true, true);
+    const crystal = this.level.gate.look === 'crystal';
+    const tint = crystal ? 0x7df9ff : 0xff7fd0;
+    sfx.play(crystal ? 'crystal' : 'thorns');
+    for (const b of this.world.gateSprites) {
+      this.puff(b.x, b.y - 30, tint, 1.6);
       this.tweens.add({
         targets: b,
         scale: 0.2,
@@ -425,9 +469,17 @@ export class GameScene extends Phaser.Scene {
         onComplete: () => b.destroy(),
       });
     }
-    this.sparks(PLACEMENTS.bramble.x * CELL, PLACEMENTS.bramble.y * CELL - 20, 0xff7fd0, 12);
-    this.world.brambleSprites = [];
-    this.say('thornsCut');
+    const at = px(this.level.gate.at);
+    this.sparks(at.x, at.y - 20, tint, 12);
+    this.world.gateSprites = [];
+    this.say(this.level.gateBarks.broken);
+  }
+
+  /** Where the knight wakes up at a camp. */
+  private campSpawn(index: number): Pt {
+    if (index <= 0) return px(this.level.start.knight);
+    const fire = this.level.camps[Math.min(index, this.level.camps.length - 1)].campfire;
+    return px({ x: fire.x, y: fire.y + 2.2 });
   }
 
   /** Stand the knight back up after a knock-out. Everything earned is kept. */
@@ -436,7 +488,7 @@ export class GameScene extends Phaser.Scene {
     this.boss.resetFight();
     for (const e of this.enemies) e.reset();
     recoverForRetry(this.state);
-    const spot = px(where === 'boss' ? PLACEMENTS.bossDoor : PLACEMENTS.playerStart);
+    const spot = where === 'boss' ? px(this.level.bossDoor) : this.campSpawn(this.state.checkpoint);
     this.knight.revive(spot.x, spot.y);
     this.knight.syncVisuals();
     this.dragon.teleportTo(spot.x - 50, spot.y - 50);
@@ -444,16 +496,28 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.centerOn(spot.x, spot.y);
     this.healT = 0;
     this.diedInBossFight = false;
-    if (where === 'boss') this.time.delayedCall(400, () => this.say('bossRetry'));
+    if (where === 'boss') this.time.delayedCall(400, () => this.onBossPhase('retry'));
   }
 
   // ------------------------------------------------------------------ per-frame helpers
 
-  private updateCamp(dt: number): void {
+  private updateCamps(dt: number): void {
     const k = this.knight;
-    const fire = this.world.campfire;
-    const near = !k.dead && Math.hypot(k.x - fire.x, k.y - fire.y) < CAMP.healRadius;
-    if (near && this.state.health < this.state.maxHealth) {
+    let near = -1;
+    if (!k.dead) {
+      this.world.camps.forEach((c, i) => {
+        if (Math.hypot(k.x - c.campfire.x, k.y - c.campfire.y) < CAMP.healRadius) near = i;
+      });
+    }
+    // Resting at a campfire makes it the place to wake up after a knock-out.
+    if (near >= 0 && near !== this.state.checkpoint) {
+      this.state.checkpoint = near;
+      if (near > 0) {
+        sfx.play('checkpoint');
+        this.sayOnce(`camp${near}`, BARKS.checkpoint);
+      }
+    }
+    if (near >= 0 && this.state.health < this.state.maxHealth) {
       this.healT += dt;
       if (this.healT >= CAMP.healEvery) {
         this.healT = 0;
@@ -465,7 +529,7 @@ export class GameScene extends Phaser.Scene {
       }
     } else {
       this.healT = 0;
-      if (this.wasHealing && this.state.health >= this.state.maxHealth) this.say('healed');
+      if (this.wasHealing && this.state.health >= this.state.maxHealth) this.say(BARKS.healed);
       this.wasHealing = false;
     }
   }
@@ -473,27 +537,30 @@ export class GameScene extends Phaser.Scene {
   private updateStory(dt: number): void {
     const k = this.knight;
     const s = this.state;
-    this.thornCd = Math.max(0, this.thornCd - dt);
+    this.gateCd = Math.max(0, this.gateCd - dt);
     this.lowHealthCd = Math.max(0, this.lowHealthCd - dt);
     if (k.dead) return;
 
     // Meeting Fireball.
     if (!s.metFireball && Math.hypot(k.x - this.dragon.x, k.y - 40 - this.dragon.y) < 100) {
       s.metFireball = true;
-      this.ui.showDialogue(DIALOGUE.meetFireball, () => this.dragon.join());
+      this.ui.showDialogue(this.level.story.meetFireball ?? [], () => this.dragon.join());
       return;
     }
 
     // Low on hearts (outside the boss fight, where there is no time to walk back).
     if (s.health > 0 && s.health <= 2 && this.lowHealthCd <= 0 && !this.bossFightActive && !this.inSafeZone(k.x, k.y)) {
       this.lowHealthCd = 40;
-      this.say('lowHealth');
+      this.say(BARKS.lowHealth);
     }
 
-    // The thorn wall.
-    if (!s.bramblesCleared) {
-      const b = px(PLACEMENTS.bramble);
-      if (Math.hypot(k.x - b.x, k.y - b.y) < 230) this.sayOnce(s.weaponTier >= 1 ? 'thornsNear' : 'thornsTooTough');
+    // The thorn or crystal wall.
+    if (!s.gateCleared) {
+      const g = px(this.level.gate.at);
+      if (Math.hypot(k.x - g.x, k.y - g.y) < 230) {
+        if (s.weaponTier >= this.level.gate.needsTier) this.sayOnce('gateNear', this.level.gateBarks.near);
+        else this.sayOnce('gateTough', this.level.gateBarks.tooTough);
+      }
     }
 
     // The boss clearing.
@@ -503,17 +570,18 @@ export class GameScene extends Phaser.Scene {
           s.bossMet = true;
           this.dragon.hush();
           sfx.play('bossGrowl');
-          this.ui.showDialogue(DIALOGUE.bossIntro, () => this.boss.activate());
+          this.ui.showDialogue(this.level.story.bossIntro, () => this.boss.activate());
         } else if (!this.boss.active && !this.ui.modalOpen) {
           this.boss.activate();
         }
-      } else if (this.boss.active && k.y > 11.9 * CELL) {
+      } else if (this.boss.active && k.y > this.arenaBottom + 0.8 * CELL) {
         this.boss.deactivate();
       }
     }
 
     // Walking through the open gate.
-    if (s.bossDefeated && k.y < 2 * CELL - 4 && Math.abs(k.x - PLACEMENTS.exit.x * CELL) < CELL * 1.1) {
+    const exit = px(this.level.exit);
+    if (s.bossDefeated && k.y < exit.y - 4 && Math.abs(k.x - exit.x) < CELL * 1.1) {
       this.finish();
       return;
     }
@@ -531,10 +599,17 @@ export class GameScene extends Phaser.Scene {
     this.ending = true;
     this.prompt.setVisible(false);
     this.arrow.setVisible(false);
-    this.cameras.main.fadeOut(800, 255, 243, 190);
+    const last = isLastLevel(this.state);
+    if (last) this.cameras.main.fadeOut(800, 255, 243, 190);
+    else this.cameras.main.fadeOut(900, 7, 6, 26);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.stop('UI');
-      this.scene.start('Victory');
+      if (last) {
+        this.scene.start('Victory');
+      } else {
+        startLevel(this.state, this.state.level + 1);
+        this.scene.start('Deeper');
+      }
     });
   }
 
@@ -553,8 +628,9 @@ export class GameScene extends Phaser.Scene {
     };
 
     if (!k.dead) {
-      const forge = this.world.forge;
-      consider(forge.x, forge.y + 30, 96, 'Use the forge', () => this.ui.openForge());
+      for (const camp of this.world.camps) {
+        if (camp.forge) consider(camp.forge.x, camp.forge.y + 30, 96, 'Use the forge', () => this.ui.openForge());
+      }
       for (const chest of this.pickups.chests) {
         if (!chest.opened) consider(chest.x, chest.y, 84, 'Open', () => this.openChest(chest));
       }
@@ -579,40 +655,44 @@ export class GameScene extends Phaser.Scene {
 
   private openChest(chest: Chest): void {
     this.pickups.openChest(chest);
-    this.sayOnce('chest');
+    this.sayOnce('chest', BARKS.chest);
+  }
+
+  private nearest(spots: Pt[]): Pt | null {
+    const k = this.knight;
+    let best: Pt | null = null;
+    let bestDist = Infinity;
+    for (const p of spots) {
+      const d = Math.hypot(p.x - k.x, p.y - k.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   /** Where the current objective is, for the little guiding arrow. */
   private objectiveTarget(): Pt | null {
-    const k = this.knight;
     switch (objectiveId(this.state)) {
       case 'meet':
         return { x: this.dragon.x, y: this.dragon.y + 40 };
-      case 'collect': {
-        const spots: Pt[] = [
+      case 'collect':
+        return this.nearest([
           ...this.pickups.shardSpots(),
           ...this.pickups.chests.filter((c) => !c.opened),
           ...this.enemies.filter((e) => e.alive).map((e) => ({ x: e.x, y: e.y })),
-        ];
-        let best: Pt | null = null;
-        let bestDist = Infinity;
-        for (const p of spots) {
-          const d = Math.hypot(p.x - k.x, p.y - k.y);
-          if (d < bestDist) {
-            bestDist = d;
-            best = p;
-          }
-        }
-        return best;
+        ]);
+      case 'forge': {
+        const forge = this.nearest(this.world.camps.flatMap((c) => (c.forge ? [c.forge] : [])));
+        return forge ? { x: forge.x, y: forge.y + 40 } : null;
       }
-      case 'forge':
-        return { x: this.world.forge.x, y: this.world.forge.y + 40 };
-      case 'thorns':
-        return px(PLACEMENTS.bramble);
+      case 'gate':
+        return px(this.level.gate.at);
       case 'boss':
         return { x: this.boss.x, y: this.boss.y };
       case 'exit':
-        return px(PLACEMENTS.exit);
+        return px(this.level.exit);
     }
   }
 
@@ -639,7 +719,7 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0.85);
   }
 
-  /** Trees in front of the knight turn see-through so nothing important is hidden. */
+  /** Walls in front of the knight turn see-through so nothing important is hidden. */
   private updateTreeFade(dt: number): void {
     const k = this.knight;
     const step = Math.min(1, dt * 8);
