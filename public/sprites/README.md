@@ -27,14 +27,20 @@ To go back to the built-in art, remove the line (an empty file is `{}`).
 | `gloomling`              | The small pouncing monster  | facing right                             |
 | `spitbloom`              | The spitting plant monster  | facing forward, roots at the bottom      |
 | `dog`                    | The whole three-headed dog  | facing forward, pink head on the left, blue in the middle, green on the right |
+| `shellback`              | The armored charging cave beetle | facing right, armored front on the right |
+| `swooper`                | The flying cave moth        | facing right                             |
+| `claws`                  | Claws, half cat and half dragon | facing right, standing on the bottom edge |
 | `shard`                  | Dream shards                |                                          |
 | `chest`                  | Treasure chests             |                                          |
 | `tree`                   | Every forest tree           | trunk at the bottom                      |
+| `rock`                   | Every cave wall rock or crystal | sitting on the bottom edge           |
 | `mushroom`               | Glowing mushrooms           |                                          |
 
 Notes:
 
-- The sword is always drawn by the game, so the three sword upgrades still show.
+- The sword is always drawn by the game, so the sword upgrades still show.
+- Monsters that appear in both levels (Gloomlings, Spitblooms) use the same custom
+  picture in the forest and the caves.
 - A custom knight ignores the armor and hair choices on the start screen.
 - Custom pictures do not animate (no walking legs or flapping wings), but they
   still move, bounce and flash when hit.
