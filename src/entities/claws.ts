@@ -59,6 +59,7 @@ export class Claws implements Boss {
   private frenzy = false;
   private forcedNext: Attack | null = null;
   private saidDizzy = false;
+  private secondPounce = false;
   private prowlSide = 1;
   private facing = -1;
   private emberT = 0;
@@ -241,6 +242,12 @@ export class Claws implements Boss {
         case 'telegraph':
           this.t -= dt;
           this.trackKnight();
+          if (this.attack === 'swipe') {
+            // Creep forward while raising the paw.
+            const speed = CLAWS.swipe.creep * this.speedMul;
+            vx = Math.cos(this.aim) * speed;
+            vy = Math.sin(this.aim) * speed;
+          }
           if (this.t <= 0) this.unleash();
           break;
         case 'act':
@@ -411,7 +418,13 @@ export class Claws implements Boss {
     if (hit) {
       this.state = 'recover';
       this.t = CLAWS.pounce.recover;
+      this.secondPounce = false;
+    } else if (this.frenzy && !this.secondPounce && Math.random() < CLAWS.pounce.doubleChance) {
+      // Grumpy: straight into another pounce (with its own warning).
+      this.secondPounce = true;
+      this.startAttack('pounce');
     } else {
+      this.secondPounce = false;
       this.state = 'dizzy';
       this.t = CLAWS.pounce.dizzy * this.scene.diff.windup;
       if (!this.saidDizzy) {

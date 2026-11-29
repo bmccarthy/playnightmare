@@ -232,7 +232,7 @@ export const BOSS = {
 /** EASY TO CHANGE: Claws, the half cat, half dragon. The rest between attacks also depends on DIFFICULTY. */
 export const CLAWS = {
   name: 'Claws',
-  health: { easy: 110, normal: 170 } as Record<Difficulty, number>,
+  health: { easy: 170, normal: 280 } as Record<Difficulty, number>,
   /** Seconds of prowling between attacks (multiplied by the difficulty setting). */
   attackGap: 1.7,
   firstAttackDelay: 2.0,
@@ -245,10 +245,14 @@ export const CLAWS = {
   /** How much faster everything gets when it is tired and grumpy (below frenzyAt). */
   frenzySpeed: 1.3,
   /** It swipes if the knight is closer than `range` when an attack starts. */
-  swipe: { range: 190, reach: 195, halfAngleDeg: 62, telegraph: 0.75, aimUntil: 0.5, damage: 1, recover: 0.55 },
-  /** Pounce: a red lane shows where it will leap. If it misses, it gets dizzy. */
-  pounce: { telegraph: 0.95, aimUntil: 0.55, speed: 760, maxDistance: 520, width: 92, damage: 1, dizzy: 2.1, recover: 0.7 },
-  fire: { telegraph: 1.1, aimUntil: 0.45, breathTime: 0.7, length: 470, halfAngleDeg: 19, damage: 1 },
+  /** During the swipe warning it creeps forward at `creep` pixels a second. */
+  swipe: { range: 190, reach: 172, halfAngleDeg: 70, telegraph: 0.8, aimUntil: 0.55, creep: 50, damage: 1, recover: 0.55 },
+  /**
+   * Pounce: a red lane shows where it will leap. If it misses, it gets dizzy.
+   * When grumpy (below frenzyAt) a missed pounce is sometimes followed straight away by a second one.
+   */
+  pounce: { telegraph: 0.9, aimUntil: 0.7, speed: 780, maxDistance: 540, width: 120, damage: 1, dizzy: 2.0, recover: 0.7, doubleChance: 0.5 },
+  fire: { telegraph: 1.05, aimUntil: 0.55, breathTime: 0.75, length: 480, halfAngleDeg: 24, damage: 1 },
 };
 
 export const SHARDS = {
