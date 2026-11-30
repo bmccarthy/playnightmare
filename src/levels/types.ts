@@ -6,6 +6,7 @@
  * Run `npm test` after editing a level: it checks that everything can be reached,
  * that there are enough dream shards, and that no monster sits inside a camp.
  */
+import type { SongId } from '../audio/songs';
 import type { DialogueLine } from '../content/dialogue';
 
 export interface Pt {
@@ -117,6 +118,8 @@ export interface LevelDef {
   gate: Gate;
 
   boss: BossKind;
+  /** The background music: a song while exploring and one for the boss fight (see src/audio/songs.ts). */
+  music: { explore: SongId; boss: SongId };
   /** Where the boss stands, where a retry puts the knight, and where the exit gate is. */
   bossAt: Pt;
   bossDoor: Pt;

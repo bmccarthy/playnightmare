@@ -61,6 +61,7 @@ export const LEVEL_2: LevelDef = {
   gate: { look: 'crystal', row: 12, cols: [28, 35], at: { x: 31.5, y: 12.5 }, needsTier: 3 },
 
   boss: 'claws',
+  music: { explore: 'caverns', boss: 'clawsFight' },
   bossAt: { x: 31, y: 6.2 },
   bossDoor: { x: 31.5, y: 11.6 },
   exit: { x: 31, y: 2 },

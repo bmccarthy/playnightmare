@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { CAMP, CELL, DIFFICULTY, FONT, WEAPONS, type DifficultySettings, type WeaponSettings } from '../config';
 import { BARKS, BOSS_BARKS, CRAFTED, ENEMY_BARKS, ENOUGH_FOR, fill } from '../content/dialogue';
+import { music } from '../audio/music';
 import { sfx } from '../audio/sfx';
 import { createBoss, type Boss } from '../entities/boss';
 import { Dragon } from '../entities/dragon';
@@ -158,6 +159,8 @@ export class GameScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.afterPhysics, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.afterPhysics, this);
+      music.stop(0.4);
+      music.duck('camp', 1);
     });
 
     this.scene.launch('UI');
@@ -184,6 +187,7 @@ export class GameScene extends Phaser.Scene {
 
     this.updateCamps(dt);
     this.updateStory(dt);
+    this.updateMusic();
     this.updateInteraction();
     this.updateArrow();
     this.updateTreeFade(dt);
@@ -594,9 +598,31 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Pick the song for where the knight is and how the boss fight is going. */
+  private updateMusic(): void {
+    if (this.ending) return;
+    const k = this.knight;
+    if (k.dead) {
+      music.stop(0.4);
+      return;
+    }
+    const songs = this.level.music;
+    if (this.boss.alive && (this.boss.active || this.knightInArena())) {
+      // Each mark on the boss's health bar it has passed makes the music bigger.
+      const stage = this.boss.marks.filter((m) => this.boss.healthFraction <= m).length;
+      music.play(songs.boss, stage, 0.5);
+    } else if (this.state.bossDefeated) {
+      music.play(songs.explore, 1, 3);
+    } else {
+      music.play(songs.explore, 0, 1.5);
+    }
+    music.duck('camp', this.inSafeZone(k.x, k.y) ? 0.6 : 1);
+  }
+
   private finish(): void {
     if (this.ending) return;
     this.ending = true;
+    music.stop(0.9);
     this.prompt.setVisible(false);
     this.arrow.setVisible(false);
     const last = isLastLevel(this.state);
