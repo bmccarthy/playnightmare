@@ -97,6 +97,11 @@ boss and story are in one file per level in [`src/levels/`](src/levels/). See
 
 **Other story text** - Fireball's remarks that are the same in every level are in [`src/content/dialogue.ts`](src/content/dialogue.ts). Write `{name}` where the knight's name should appear.
 
+**Music** - the songs are written as notes and chords in [`src/audio/songs.ts`](src/audio/songs.ts)
+(how to write them is explained at the top of [`src/audio/score.ts`](src/audio/score.ts)). Each
+level picks a song for exploring and one for its boss. Boss songs get bigger at each mark on the
+boss's health bar. `npm test` checks that every song adds up.
+
 **Your own drawings** - any character can be replaced with a picture. See [`public/sprites/README.md`](public/sprites/README.md).
 
 ## Make your own level
@@ -120,6 +125,8 @@ A level is one file of plain data. The easiest way to start is to copy one:
    - `monsters`: lists of spots for `gloomling`, `spitbloom`, `shellback` and `swooper`.
    - `forge`: which swords the forges make here and what they cost.
    - `boss`: `'dog'` or `'claws'`.
+   - `music`: the song while exploring (`'forest'` or `'caverns'`) and for the boss
+     (`'dogFight'` or `'clawsFight'`).
    - `story` and `gateBarks`: what is said at the start, at the boss and at the end.
 5. Run `npm test`. It checks every level: that everything can be reached, that
    the gate really blocks the boss, that there are enough shards for the swords,
@@ -153,12 +160,14 @@ src/
   ui/widgets.ts        buttons and panels
   art/                 all artwork, drawn in code
   audio/sfx.ts         all sound effects, synthesized in code
+  audio/songs.ts       the background music, written as notes (tested)
+  audio/score.ts, instruments.ts, music.ts   reading songs, the synth instruments, the player
 ```
 
 ## Art, sound and licenses
 
 - **Artwork**: original, drawn in code with the canvas API (`src/art/`). No image files are bundled.
-- **Sound effects**: original, generated at run time with the Web Audio API (`src/audio/sfx.ts`). No audio files are bundled.
+- **Sound effects and music**: original, generated at run time with the Web Audio API (`src/audio/`). No audio files are bundled.
 - **Fonts**: the fonts already on your computer (Trebuchet MS / Georgia, with fallbacks).
 - **Libraries**: [Phaser 3](https://phaser.io) (MIT license) for the game engine; Vite, TypeScript and Vitest (all MIT / Apache-2.0) for building and testing.
 

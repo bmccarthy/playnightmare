@@ -45,6 +45,7 @@ export const LEVEL_1: LevelDef = {
   gate: { look: 'thorns', row: 12, cols: [36, 43], at: { x: 39.5, y: 12.5 }, needsTier: 1 },
 
   boss: 'dog',
+  music: { explore: 'forest', boss: 'dogFight' },
   bossAt: { x: 40, y: 5.4 },
   bossDoor: { x: 39.5, y: 11.6 },
   exit: { x: 40, y: 2 },

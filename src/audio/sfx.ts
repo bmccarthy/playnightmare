@@ -73,6 +73,15 @@ class Sfx {
     return this.mutedFlag;
   }
 
+  /** The audio clock and master volume, shared with the music (null until unlocked). */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  get output(): GainNode | null {
+    return this.master;
+  }
+
   /** Call from a click or key press. Safe to call many times. */
   unlock(): void {
     try {
@@ -83,12 +92,30 @@ class Sfx {
         this.master = this.ctx.createGain();
         this.master.gain.value = this.mutedFlag ? 0 : 0.5;
         this.master.connect(this.ctx.destination);
+        this.followPageVisibility();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume();
     } catch {
       this.ctx = null;
       this.master = null;
     }
+  }
+
+  /**
+   * Go quiet while the page is hidden (another tab, or the phone screen is off), and wake
+   * up again when it comes back. Some phones only allow waking up on a tap, so try then too.
+   */
+  private followPageVisibility(): void {
+    const wake = () => {
+      if (this.ctx && !document.hidden && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) void this.ctx.suspend().catch(() => {});
+      else wake();
+    });
+    window.addEventListener('pointerdown', wake, { passive: true });
+    window.addEventListener('keydown', wake);
   }
 
   setMuted(muted: boolean): void {

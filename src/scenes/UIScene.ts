@@ -11,6 +11,7 @@ import { RETRY_LINES, SPEAKER_NAMES, fill, type DialogueLine } from '../content/
 import { dragonKeys, swordKey } from '../art/characters';
 import { clawsArt } from '../art/cavern';
 import { shardKey } from '../art/effects';
+import { music } from '../audio/music';
 import { sfx } from '../audio/sfx';
 import { KeyLatch } from '../input/keyLatch';
 import { isPortraitPhone, isTouchMode } from '../input/touch';
@@ -137,6 +138,7 @@ export class UIScene extends Phaser.Scene {
     this.game.events.on(Phaser.Core.Events.BLUR, this.onBlur, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.BLUR, this.onBlur, this);
+      music.duck('menu', 1);
     });
 
     this.refreshHud();
@@ -153,6 +155,9 @@ export class UIScene extends Phaser.Scene {
   // ------------------------------------------------------------------ frame loop
 
   update(): void {
+    // Quieter while talking or in a menu, and quieter still when paused.
+    const kind = this.modal?.kind;
+    music.duck('menu', kind === 'pause' ? 0.35 : kind ? 0.6 : 1);
     this.refreshHud();
     this.refreshTouch();
     // Always read every key, so a press from before a menu opened cannot leak into it.
